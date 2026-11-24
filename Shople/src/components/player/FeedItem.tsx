@@ -4,51 +4,96 @@ import HlsPlayer from './HlsPlayer'
 import SocialActions from '@/components/social/SocialActions'
 import ProductCard from '@/components/product/ProductCard'
 import { trackEvent } from '@/lib/analytics'
+import { likeVideo, saveVideo } from '@/lib/api/social'
 import Image from 'next/image'
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
+import { createBrowserClient } from '@/lib/supabase/client'
+import type { FeedItemData } from '@/types'
 
-interface FeedItemProps {
-  videoId: string
-  hlsUrl: string | null
+interface FeedItemProps extends FeedItemData {
   isActive: boolean
   onVisible: () => void
   onHidden: () => void
-  authorId?: string
-  authorName?: string | null
-  authorAvatar?: string | null
-  videoDescription?: string | null
-  product?: {
-    title: string
-    price: string
-    imageUrl: string
-    deeplink: string
-  } | null
-  viewCount?: number
-  likeCount?: number
-  commentCount?: number
-  saveCount?: number
 }
 
 type TabType = 'products' | 'comments'
 
-export default function FeedItem({
-  videoId,
-  hlsUrl,
-  isActive,
-  onVisible,
-  onHidden,
-  authorId,
-  authorName,
-  authorAvatar,
-  videoDescription,
-  product,
-  viewCount,
-  likeCount,
-  commentCount,
-  saveCount,
-}: FeedItemProps) {
+export default function FeedItem(props: FeedItemProps) {
+  const {
+    id: videoId,
+    hlsUrl,
+    isActive,
+    onVisible,
+    onHidden,
+    authorName,
+    authorAvatar,
+    title,
+    description,
+    viewCount,
+    product,
+    likeCount: initialLikes = 0,
+    saveCount: initialSaves = 0,
+    commentCount: initialComments = 0,
+    isLiked: initialLiked = false,
+    isSaved: initialSaved = false,
+  } = props
+
   const isOwnProfile = false
   const [activeTab, setActiveTab] = useState<TabType>(product ? 'products' : 'comments')
+
+  // Состояния счетчиков (могут меняться после toggl'ов)
+  const [likeCount, setLikeCount] = useState(initialLikes)
+  const [saveCount, setSaveCount] = useState(initialSaves)
+  const [liked, setLiked] = useState(initialLiked)
+  const [saved, setSaved] = useState(initialSaved)
+
+  const handleLike = useCallback(async (videoId: string, _liked: boolean) => {
+    const supabase = createBrowserClient()
+    const { data: { user } } = await supabase?.auth.getUser() || { data: { user: null } }
+    if (!user) {
+      // Редирект на login
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
+      return
+    }
+
+    try {
+      const result = await likeVideo(videoId)
+      setLiked(result.liked)
+      setLikeCount(result.count)
+      if (result.liked) trackEvent(videoId, 'video_liked')
+    } catch (err: any) {
+      console.error('Like error:', err.message)
+    }
+  }, [])
+
+  const handleSave = useCallback(async (videoId: string, _saved: boolean) => {
+    const supabase = createBrowserClient()
+    const { data: { user } } = await supabase?.auth.getUser() || { data: { user: null } }
+    if (!user) {
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
+      return
+    }
+
+    try {
+      const result = await saveVideo(videoId)
+      setSaved(result.saved)
+      setSaveCount(result.count)
+      if (result.saved) trackEvent(videoId, 'video_saved')
+    } catch (err: any) {
+      console.error('Save error:', err.message)
+    }
+  }, [])
+
+  const handleShare = useCallback((videoId: string) => {
+    trackEvent(videoId, 'video_shared')
+    // Native share
+    if (navigator.share) {
+      navigator.share({
+        title: title,
+        url: window.location.origin + '/?video=' + videoId,
+      }).catch(() => {})
+    }
+  }, [title])
 
   return (
     <div className="relative w-full h-screen overflow-y-auto bg-black">
@@ -68,10 +113,10 @@ export default function FeedItem({
               {/* Описание видео — оверлей на видео, снизу */}
               <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/70 to-transparent">
                 <p className="text-white text-sm font-medium line-clamp-2">
-                  {videoDescription || authorName || ''}
+                  {description || authorName || ''}
                 </p>
                 <p className="text-white/60 text-xs mt-1">
-                  {viewCount !== undefined ? viewCount.toLocaleString('ru-RU') : '0'} просмотров
+                  {(viewCount ?? 0).toLocaleString('ru-RU')} просмотров
                 </p>
               </div>
             </div>
@@ -81,27 +126,19 @@ export default function FeedItem({
           <div className="flex-shrink-0">
             <SocialActions
               videoId={videoId}
-              likeCount={likeCount || 0}
-              commentCount={commentCount || 0}
-              saveCount={saveCount || 0}
-              onLike={async (id, liked) => {
-                if (liked) {
-                  await trackEvent(id, 'video_liked')
-                }
-              }}
-              onSave={(id, saved) => {
-                if (saved) {
-                  trackEvent(id, 'video_saved')
-                }
-              }}
-              onShare={(id) => {
-                trackEvent(id, 'video_shared')
-              }}
+              likeCount={likeCount}
+              commentCount={initialComments}
+              saveCount={saveCount}
+              isLiked={liked}
+              isSaved={saved}
+              onLike={handleLike}
+              onSave={handleSave}
+              onShare={handleShare}
             />
           </div>
         </div>
 
-        {/* === ПРАВАЯ ЧАСТЬ: Автор + Товары/Комментарии (правый верхний угол) === */}
+        {/* === ПРАВАЯ ЧАСТЬ: Автор + Товары/Комментарии === */}
         <div className="fixed right-4 top-4 max-w-[320px] w-full z-20 hidden md:flex flex-col gap-3">
           
           {/* Автор в облачке */}
@@ -175,7 +212,7 @@ export default function FeedItem({
                 <p className="text-white/40 text-sm">Товаров пока нет</p>
               ) : (
                 <div>
-                  {commentCount !== undefined && commentCount > 0 ? (
+                  {initialComments > 0 ? (
                     <p className="text-white/40 text-sm">Загрузка...</p>
                   ) : (
                     <p className="text-white/40 text-sm">Комментариев пока нет</p>

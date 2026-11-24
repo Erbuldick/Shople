@@ -3,25 +3,7 @@
 import { useEffect, useRef } from 'react'
 import FeedItem from './FeedItem'
 import { trackEvent } from '@/lib/analytics'
-
-interface FeedItemData {
-  id: string
-  hlsUrl: string | null
-  thumbnailUrl?: string | null
-  title: string
-  eridToken?: string | null
-  authorId?: string
-  authorName?: string | null
-  authorAvatar?: string | null
-  videoDescription?: string | null
-  product?: {
-    title: string
-    price: string
-    imageUrl: string
-    deeplink: string
-  } | null
-  viewCount?: number
-}
+import type { FeedItemData } from '@/types'
 
 interface PublicFeedContentProps {
   items: FeedItemData[]
@@ -63,20 +45,13 @@ export default function PublicFeedContent({
           className="relative w-full h-screen snap-start snap-always"
         >
           <FeedItem
-            videoId={item.id}
-            hlsUrl={item.hlsUrl}
+            {...item}
             isActive={index === activeIndex}
             onVisible={() => {
               trackEvent(item.id, 'video_started')
               setActiveIndex(index)
             }}
             onHidden={() => {}}
-            authorId={item.authorId}
-            authorName={item.authorName}
-            authorAvatar={item.authorAvatar}
-            videoDescription={item.videoDescription}
-            product={item.product}
-            viewCount={item.viewCount}
           />
         </div>
       ))}

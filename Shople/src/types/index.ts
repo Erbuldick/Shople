@@ -70,9 +70,19 @@ export interface FeedItemData {
   hlsUrl: string | null
   thumbnailUrl?: string | null
   title: string
+  description?: string | null
   eridToken?: string | null
   authorName?: string | null
+  authorAvatar?: string | null
+  authorId?: string | null
+  viewCount?: number | null
+  likeCount?: number
+  saveCount?: number
+  commentCount?: number
+  isLiked?: boolean
+  isSaved?: boolean
   product?: {
+    id: string
     title: string
     price: string
     imageUrl: string

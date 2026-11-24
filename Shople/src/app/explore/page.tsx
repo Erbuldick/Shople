@@ -13,6 +13,7 @@ const MOCK_VIDEOS: FeedItemData[] = [
     title: 'Летняя коллекция 2026 — обзор',
     authorName: 'fashion_anna',
     product: {
+      id: 'mock-1',
       title: 'Льняное платье Oversize',
       price: '3 490 ₽',
       imageUrl: '',
@@ -26,6 +27,7 @@ const MOCK_VIDEOS: FeedItemData[] = [
     title: 'Топ-5 гаджетов для кухни',
     authorName: 'tech_msk',
     product: {
+      id: 'mock-2',
       title: 'Мини-блендер portable',
       price: '1 890 ₽',
       imageUrl: '',
@@ -39,6 +41,7 @@ const MOCK_VIDEOS: FeedItemData[] = [
     title: 'Собираю образ на каждый день',
     authorName: 'style_by_daria',
     product: {
+      id: 'mock-3',
       title: 'Кеды кожаные белые',
       price: '4 290 ₽',
       imageUrl: '',
@@ -52,6 +55,7 @@ const MOCK_VIDEOS: FeedItemData[] = [
     title: 'Рецепт идеального ролла за 5 минут',
     authorName: 'cook_easy',
     product: {
+      id: 'mock-4',
       title: 'Набор ножей для суши 5 шт',
       price: '1 290 ₽',
       imageUrl: '',
@@ -65,6 +69,7 @@ const MOCK_VIDEOS: FeedItemData[] = [
     title: 'Утренняя рутина: уход за кожей',
     authorName: 'beauty_lab',
     product: {
+      id: 'mock-5',
       title: 'Сыворотка с гиалуроновой кислотой',
       price: '890 ₽',
       imageUrl: '',
@@ -78,6 +83,7 @@ const MOCK_VIDEOS: FeedItemData[] = [
     title: 'Тренировка дома: ноги и пресс',
     authorName: 'fit_home_pro',
     product: {
+      id: 'mock-6',
       title: 'Коврик для йоги TPE 183×61',
       price: '1 590 ₽',
       imageUrl: '',

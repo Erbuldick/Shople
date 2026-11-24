@@ -53,11 +53,12 @@ async function getTrendingVideos(): Promise<FeedItemData[]> {
       eridToken: video.erid_token,
       authorName: video.profiles?.display_name,
       product: video.video_products?.[0]?.products ? {
-        title: video.video_products[0].products.title,
-        price: `${video.video_products[0].products.price} ₽`,
-        imageUrl: video.video_products[0].products.image_url || '',
-        deeplink: video.video_products[0].products.deeplink || '#',
-      } : undefined,
+          id: video.video_products[0].products.id,
+          title: video.video_products[0].products.title,
+          price: `${video.video_products[0].products.price} ₽`,
+          imageUrl: video.video_products[0].products.image_url || '',
+          deeplink: video.video_products[0].products.deeplink || '#',
+        } : undefined,
     }))
   } catch (error: any) {
     if (error.name === 'AbortError') {
