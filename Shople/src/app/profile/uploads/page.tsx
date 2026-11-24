@@ -14,13 +14,13 @@ interface UploadResponse {
   error?: string
 }
 
-type Marketplace = 'wb' | 'ozon' | 'aliexpress' | 'yandex'
+type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
 
 const MARKETPLACES: Record<Marketplace, { name: string; color: string }> = {
   wb: { name: 'Wildberries', color: 'bg-purple-600' },
   ozon: { name: 'Ozon', color: 'bg-blue-600' },
-  aliexpress: { name: 'AliExpress', color: 'bg-red-600' },
   yandex: { name: 'Яндекс Маркет', color: 'bg-yellow-600' },
+  kaspi: { name: 'Kaspi', color: 'bg-red-600' },
 }
 
 export default function UploadPage() {
@@ -36,7 +36,7 @@ export default function UploadPage() {
   const [error, setError] = useState<string | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const MAX_SIZE = 500 * 1024 * 1024 // 500 MB
+  const MAX_SIZE = 100 * 1024 * 1024 // 100 MB
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -132,28 +132,31 @@ export default function UploadPage() {
       if (description.trim()) formData.append('description', description.trim())
       if (productLink.trim()) formData.append('productUrl', productLink.trim())
 
-      // Симуляция прогресса
-      const progressInterval = setInterval(() => {
-        setProgress(prev => {
-          if (prev >= 80) {
-            clearInterval(progressInterval)
-            return 80
-          }
-          return prev + Math.random() * 10
-        })
-      }, 300)
+      // Реальный прогресс через XHR
+      const xhr = new XMLHttpRequest()
 
-      const response = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
+      await new Promise<void>((resolve, reject) => {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            setProgress(Math.round((e.loaded / e.total) * 100))
+          }
+        }
+
+        xhr.onload = () => {
+          setProgress(100)
+          resolve()
+        }
+
+        xhr.onerror = () => reject(new Error('Ошибка сети'))
+        xhr.onabort = () => reject(new Error('Загрузка отменена'))
+
+        xhr.open('POST', '/api/upload')
+        xhr.send(formData)
       })
 
-      clearInterval(progressInterval)
-      setProgress(100)
+      const data: UploadResponse = JSON.parse(xhr.responseText)
 
-      const data: UploadResponse = await response.json()
-
-      if (!response.ok || data.error) {
+      if (xhr.status !== 200 || data.error) {
         setError(data.error || 'Ошибка загрузки')
         setUploading(false)
         return

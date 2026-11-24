@@ -1,30 +1,42 @@
--- Создаём bucket для хранения видео
+-- =====================================================
+-- Shople — Storage setup: bucket Videos
+-- =====================================================
+-- Bucket публичный: файлы читает кто угодно (гость видит ленту).
+-- Загружать / обновлять / удалять — только владелец по пути <uid>/<file>.
+-- =====================================================
+
+-- Создаём bucket (idempotent)
 insert into storage.buckets (id, name, public)
-values ('videos', 'videos', false)
-on conflict do nothing;
+values ('Videos', 'Videos', true)
+on conflict (id) do update set public = true;
 
--- Если bucket уже существует, убеждаемся что он публичный (для ленте)
-update storage.buckets set public = true where id = 'videos';
-
--- RLS для storage
+-- RLS
 alter table storage.objects enable row level security;
 
--- Разрешаем авторизованным загружать видео
-create policy "Users can upload videos"
+-- Авторизованные загружают: путь должен начинаться со своего uid
+drop policy if exists "shople_upload_own" on storage.objects;
+create policy "shople_upload_own"
 on storage.objects for insert
-with check (bucket_id = 'videos' and auth.uid() is not null);
+with check (
+  bucket_id = 'Videos'
+  and auth.uid() is not null
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
 
--- Разрешаем читать публичные видео
-create policy "Anyone can read videos"
+-- Публичное чтение
+drop policy if exists "shople_read_any" on storage.objects;
+create policy "shople_read_any"
 on storage.objects for select
-using (bucket_id = 'videos' and public = true);
+using (bucket_id = 'Videos');
 
--- Разрешаем обновлять только владельцам
-create policy "Users can update own videos"
+-- Обновление — только владелец
+drop policy if exists "shople_update_own" on storage.objects;
+create policy "shople_update_own"
 on storage.objects for update
-using (bucket_id = 'videos' and auth.uid()::text = owner);
+using (bucket_id = 'Videos' and auth.uid()::text = owner);
 
--- Разрешаем удалять только владельцам
-create policy "Users can delete own videos"
+-- Удаление — только владелец
+drop policy if exists "shople_delete_own" on storage.objects;
+create policy "shople_delete_own"
 on storage.objects for delete
-using (bucket_id = 'videos' and auth.uid()::text = owner);
+using (bucket_id = 'Videos' and auth.uid()::text = owner);

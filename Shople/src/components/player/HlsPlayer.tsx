@@ -76,12 +76,18 @@ export default function HlsPlayer({
     const video = videoRef.current
     if (!video || !hlsUrl) return
 
+    // Освобождаем предыдущий hls.js инстанс
     if (hlsRef.current) {
       hlsRef.current.destroy()
       hlsRef.current = null
     }
 
-    if (hlsUrl.endsWith('.m3u8') && Hls.isSupported()) {
+    // Определяем тип источника:
+    // - .m3u8             → HLS через hls.js (или нативно в Safari)
+    // - остальное (.mp4…) → прямой src, hls.js не нужен
+    const isHlsSource = hlsUrl.endsWith('.m3u8')
+
+    if (isHlsSource && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
@@ -115,8 +121,18 @@ export default function HlsPlayer({
           }
         }
       })
-    } else if ('canPlayType' in video && video.canPlayType('application/vnd.apple.mpegurl')) {
+    } else {
+      // MP4 / нативный HLS (Safari) — обычный src
       video.src = hlsUrl
+    }
+
+    const handleLoadedData = () => {
+      if (isVisible && isActive) {
+        video.play().catch(() => {
+          setIsPlaying(false)
+          setShowPlayBtn(true)
+        })
+      }
     }
 
     const handleEnded = () => {
@@ -124,9 +140,11 @@ export default function HlsPlayer({
       setShowPlayBtn(true)
     }
 
+    video.addEventListener('loadeddata', handleLoadedData)
     video.addEventListener('ended', handleEnded)
 
     return () => {
+      video.removeEventListener('loadeddata', handleLoadedData)
       video.removeEventListener('ended', handleEnded)
       if (hlsRef.current) {
         hlsRef.current.destroy()
