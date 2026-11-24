@@ -197,28 +197,31 @@ export default function FeedItem(props: FeedItemProps) {
               </button>
             </div>
 
-            {/* Контент таба */}
+            {/* Контент таба — две отдельные панели, только одна видна */}
             <div className="p-4">
-              {activeTab === 'products' && product ? (
-                <ProductCard
-                  title={product.title}
-                  price={product.price}
-                  imageUrl={product.imageUrl}
-                  deeplink={product.deeplink}
-                  onBuy={() => trackEvent(videoId, 'product_clicked')}
-                  showButton={true}
-                />
-              ) : activeTab === 'products' ? (
-                <p className="text-white/40 text-sm">Товаров пока нет</p>
-              ) : (
-                <div>
-                  {initialComments > 0 ? (
-                    <p className="text-white/40 text-sm">Загрузка...</p>
-                  ) : (
-                    <p className="text-white/40 text-sm">Комментариев пока нет</p>
-                  )}
-                </div>
-              )}
+              {/* Товары */}
+              <div hidden={activeTab !== 'products'}>
+                {product ? (
+                  <ProductCard
+                    title={product.title}
+                    price={product.price}
+                    imageUrl={product.imageUrl}
+                    deeplink={product.deeplink}
+                    onBuy={() => trackEvent(videoId, 'product_clicked')}
+                    showButton={true}
+                  />
+                ) : (
+                  <p className="text-white/40 text-sm">Товаров пока нет</p>
+                )}
+              </div>
+              {/* Комментарии */}
+              <div hidden={activeTab !== 'comments'}>
+                {initialComments > 0 ? (
+                  <p className="text-white/40 text-sm">Загрузка...</p>
+                ) : (
+                  <p className="text-white/40 text-sm">Комментариев пока нет</p>
+                )}
+              </div>
             </div>
           </div>
 
