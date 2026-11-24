@@ -46,9 +46,9 @@
 
 | Таблица | Колонки | Изменения vs живая БД |
 |---------|---------|----------------------|
-| `profiles` | id, email, display_name, avatar_url, **bio**, created_at, updated_at | + `bio` |
+| `profiles` | id, display_name, avatar_url, bio, created_at, updated_at | **− `email`** (остаётся в `auth.users`), + `bio` |
 | `videos` | id, creator_id, title, description, hls_url, thumbnail_url, **vdohide_video_id**, status, erid_token, duration_seconds, view_count, created_at, updated_at | + `vdohide_video_id`; `status` → enum |
-| `products` | id, marketplace, product_id, title, price, currency, image_url, deeplink, created_at | `marketplace` → enum; `price` → numeric |
+| `products` | id, marketplace, product_id, title, price, currency, image_url, deeplink, created_at | `marketplace` → enum; `price` → `numeric(12,2)` |
 | `video_products` | video_id, product_id, position | без изменений |
 | `video_events` | id, video_id, event_type, created_at | **новая** |
 | `video_likes` | id, video_id, user_id, created_at, UNIQUE(video_id, user_id) | **новая** |
@@ -56,31 +56,27 @@
 
 Enum-типы: `video_status` (draft, processing, published, **rejected**), `marketplace` (wb, ozon, yandex, kaspi), `event_type` (**6 значений**: video_started, video_completed, product_clicked, video_liked, video_saved, video_shared).
 
-RLS — как в `001_initial_schema.sql`: публичное чтение только published, автор управляет своими, `video_events` write-only.
+**Ключевое архитектурное решение:** `videos.creator_id`, `video_likes.user_id`, `comments.user_id` ссылаются на **`profiles(id)`**, а не на `auth.users(id)`. Иначе PostgREST-embed `profiles(...)` в ленте не сработает (нет FK-связи).
 
-### Варианты реализации
+**Приватность:** `profiles.email` удалён — email живёт только в `auth.users`. Профиль публично читаем и содержит лишь публичные поля.
 
-**Вариант A — Инкрементальная миграция `002` поверх живой БД.**
-`ALTER` добавляет недостающие колонки, `CREATE TABLE` добавляет 3 таблицы, приводим `status`/`marketplace` к enum.
-- ➕ Быстро, не трогаем существующие таблицы.
-- ➖ Остаётся «наслоение»; риск мелкого дрифта, если забудем колонку.
+### ✅ Принятое решение (25.11.2026)
 
-**Вариант B — Чистая каноническая миграция (drop + recreate).**
-Одна миграция `002` содержит полный DDL целевой схемы; старые таблицы пересоздаются.
-- ➕ **Единый источник истины**, точное соответствие коду, нет наслоений.
-- ➕ БД пустая → **ноль риска потери данных**.
-- ➖ «Разрушительнее» по форме (но по факту безопасно, т.к. данных нет).
+- **Вариант B — drop + recreate.** Владелец выбрал осознанно, зная о риске потери данных.
+- **Применение — Supabase SQL Editor**, вручную.
+- Файл: `supabase/migrations/002_canonical_schema.sql` (в транзакции, с проверкой count перед запуском и проверками после).
+- ⚠️ «БД пустая» не доказано (RLS скрывает строки под anon-ключом) — поэтому в файле перед DDL дан запрос `count(*)` для ручной проверки.
 
-**Вариант C — Взять `001_initial_schema.sql` за основу и отредактировать.**
-Довести `001` до целевой схемы (добавить `description`/`view_count`/`duration_seconds`, 6 значений `event_type`, `rejected`) и применить.
-- ➕ Переиспользует существующий файл миграции.
-- ➖ `001` всё равно требует правок; файл перестаёт быть «историческим».
+### Последствия для кода (сделать ПОСЛЕ применения миграции)
 
-### Рекомендация
+| # | Что | Почему | Файл |
+|---|-----|--------|------|
+| 1 | Убрать `email` из `insert` в `profiles` | колонки больше нет | `src/components/auth/RegisterForm.tsx:53-59` |
+| 2 | Убрать `email` из типа `Profile` | колонки больше нет | `src/types/index.ts:3` |
+| 3 | Профиль создаёт триггер `handle_new_user()` | дублирующая вставка из формы больше не нужна | `RegisterForm.tsx` |
 
-**Вариант B** — чистая каноническая миграция `002`, единый источник истины. БД пустая, поэтому безопасно. Старые `setup.sql` и `001` помечаем как устаревшие (или удаляем), оставляя один канон в `migrations/`.
+Порядок важен: править код до применения миграции нельзя — текущая БД имеет `profiles.email NOT NULL`, и вставка без email упадёт.
 
-> Нужен **secret-ключ Supabase** (service_role) или Supabase CLI для применения миграции — publishable-ключа для DDL недостаточно. Это твой ключ, в env его нет.
 
 ---
 
@@ -100,9 +96,11 @@ RLS — как в `001_initial_schema.sql`: публичное чтение то
 
 ---
 
-## Что нужно от тебя
+## Следующие шаги (после применения миграции)
 
-1. URL репозитория + `user.name`/`user.email` (для коммита и пуша).
-2. Аппрув **варианта B** (или другого) для схемы.
-3. Аппрув переноса `creatorstudio → profile` и включения auth.
-4. Secret-ключ Supabase (или договоримся применить миграцию через Supabase CLI — скажи, как тебе удобнее).
+1. **Ты** применяешь `002_canonical_schema.sql` в Supabase → SQL Editor.
+2. Я правлю 3 точки кода из таблицы последствий (RegisterForm, types).
+3. Включаем auth (`middleware.ts`) и переносим `creatorstudio → profile`.
+4. Проверяем: `tsc --noEmit`, `next build`, лента грузится с БД.
+5. Закрываем нулевой цикл коммитом и переходим к **спеку №1**.
+
