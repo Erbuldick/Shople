@@ -1,119 +1,105 @@
 -- =====================================================
--- Shople — Каноническая схема БД (миграция 002)
+-- Shople — Аддитивная каноническая схема (миграция 002)
 -- =====================================================
--- ВАРИАНТ B: DROP + RECREATE.
--- ⚠️ ВНИМАНИЕ: существующие таблицы будут УДАЛЕНЫ вместе с данными.
---
--- ПЕРЕД ЗАПУСКОМ проверь, есть ли данные — выполни отдельно:
---
---   select 'profiles'       t, count(*) from public.profiles
---   union all select 'videos',         count(*) from public.videos
---   union all select 'products',       count(*) from public.products
---   union all select 'video_products', count(*) from public.video_products;
---
--- Если там не 0 — СТОП, используй аддитивную миграцию (вариант A).
---
--- Применение: Supabase Dashboard → SQL Editor → вставить целиком → Run.
--- Выполняется в транзакции: при ошибке все изменения откатятся.
+-- ВАРИАНТ A: ADD COLUMN / CREATE TABLE IF NOT EXISTS /
+--             ALTER TABLE / CREATE POLICY IF NOT EXISTS.
+-- Существующие данные НЕ ТРОГАЕМ.
 -- =====================================================
+-- Проверка перед запуском:
+--   select relname, relrowsecurity from pg_class
+--    where relname in ('profiles','videos','products','video_products',
+--                      'video_events','video_likes','comments');
+-- -----------------------------------------------------
 
 begin;
 
 -- -----------------------------------------------------
--- 0. Удаляем старое (порядок важен из-за FK)
+-- 1. Enum-типы (CREATE OR REPLACE не поддерживается, IF NOT EXISTS)
 -- -----------------------------------------------------
-drop table if exists public.comments        cascade;
-drop table if exists public.video_likes     cascade;
-drop table if exists public.video_events    cascade;
-drop table if exists public.video_products  cascade;
-drop table if exists public.products        cascade;
-drop table if exists public.videos          cascade;
-drop table if exists public.profiles        cascade;
+do $$ begin
+  create type public.video_status as enum ('draft', 'processing', 'published', 'rejected');
+exception when duplicate_object then null;
+end $$;
 
-drop type if exists public.event_type   cascade;
-drop type if exists public.marketplace  cascade;
-drop type if exists public.video_status cascade;
+do $$ begin
+  create type public.marketplace as enum ('wb', 'ozon', 'yandex', 'kaspi');
+exception when duplicate_object then null;
+end $$;
 
--- -----------------------------------------------------
--- 1. Enum-типы
--- -----------------------------------------------------
-create type public.video_status as enum ('draft', 'processing', 'published', 'rejected');
-create type public.marketplace  as enum ('wb', 'ozon', 'yandex', 'kaspi');
-create type public.event_type   as enum (
-  'video_started',
-  'video_completed',
-  'product_clicked',
-  'video_liked',
-  'video_saved',
-  'video_shared'
-);
+do $$ begin
+  create type public.event_type as enum (
+    'video_started', 'video_completed', 'product_clicked',
+    'video_liked', 'video_saved', 'video_shared'
+  );
+exception when duplicate_object then null;
+end $$;
 
 -- -----------------------------------------------------
--- 2. profiles
---    email НЕ храним: он остаётся в auth.users (приватность).
---    Профиль — публичные данные автора.
+-- 2. profiles — добавить bio
 -- -----------------------------------------------------
-create table public.profiles (
-  id           uuid primary key references auth.users(id) on delete cascade,
-  display_name text,
-  avatar_url   text,
-  bio          text,
-  created_at   timestamptz not null default now(),
-  updated_at   timestamptz not null default now()
-);
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'bio'
+  ) then
+    alter table public.profiles add column bio text;
+  end if;
+end $$;
+
+-- email больше не обязателен (живёт в auth.users)
+alter table public.profiles
+  alter column email drop not null;
 
 -- -----------------------------------------------------
--- 3. videos
---    creator_id → profiles(id): нужен FK именно на profiles,
---    иначе PostgREST embed `profiles(...)` в ленте не сработает.
+-- 3. videos — добавить vdohide_video_id
 -- -----------------------------------------------------
-create table public.videos (
-  id                uuid primary key default gen_random_uuid(),
-  creator_id        uuid not null references public.profiles(id) on delete cascade,
-  title             text not null,
-  description       text,
-  vdohide_video_id  text,
-  hls_url           text,
-  thumbnail_url     text,
-  status            public.video_status not null default 'draft',
-  erid_token        text,
-  duration_seconds  integer not null default 0,
-  view_count        integer not null default 0,
-  created_at        timestamptz not null default now(),
-  updated_at        timestamptz not null default now()
-);
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'videos' and column_name = 'vdohide_video_id'
+  ) then
+    alter table public.videos add column vdohide_video_id text;
+  end if;
+end $$;
+
+-- Переключить creator_id с auth.users → profiles
+alter table public.videos
+  drop constraint if exists videos_creator_id_fkey,
+  add constraint videos_creator_id_fkey
+    foreign key (creator_id) references public.profiles(id) on delete cascade;
+
+-- Исправить check статуса: failed → rejected
+alter table public.videos drop constraint if exists videos_status_check;
+-- video_status enum уже есть, но столбец — text → переводим в enum
+alter table public.videos
+  alter column status type public.video_status
+  using (case status
+    when 'failed' then 'rejected'::public.video_status
+    else status::public.video_status
+  end);
 
 -- -----------------------------------------------------
--- 4. products
+-- 4. products — marketplace text → enum
 -- -----------------------------------------------------
-create table public.products (
-  id          uuid primary key default gen_random_uuid(),
-  marketplace public.marketplace not null,
-  product_id  text not null,
-  title       text not null,
-  price       numeric(12, 2),
-  currency    text not null default 'RUB',
-  image_url   text,
-  deeplink    text,
-  created_at  timestamptz not null default now(),
-  unique (marketplace, product_id)
-);
+alter table public.products
+  alter column marketplace type public.marketplace
+  using marketplace::public.marketplace,
+  alter column price type numeric(12, 2)
+  using price::numeric;
+
+alter table public.products
+  add column if not exists currency text not null default 'RUB';
 
 -- -----------------------------------------------------
--- 5. video_products (m2m)
+-- 5. video_products — без изменений
 -- -----------------------------------------------------
-create table public.video_products (
-  video_id   uuid not null references public.videos(id) on delete cascade,
-  product_id uuid not null references public.products(id) on delete cascade,
-  position   integer not null default 0,
-  primary key (video_id, product_id)
-);
 
 -- -----------------------------------------------------
--- 6. video_events (write-only аналитика)
---    user_id намеренно отсутствует: события анонимны.
+-- 6. video_events — новая таблица
 -- -----------------------------------------------------
-create table public.video_events (
+create table if not exists public.video_events (
   id         uuid primary key default gen_random_uuid(),
   video_id   uuid not null references public.videos(id) on delete cascade,
   event_type public.event_type not null,
@@ -121,20 +107,35 @@ create table public.video_events (
 );
 
 -- -----------------------------------------------------
--- 7. video_likes
+-- 7. video_likes — новая таблица
 -- -----------------------------------------------------
-create table public.video_likes (
+create table if not exists public.video_likes (
   id         uuid primary key default gen_random_uuid(),
   video_id   uuid not null references public.videos(id) on delete cascade,
   user_id    uuid not null references public.profiles(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  unique (video_id, user_id)
+  created_at timestamptz not null default now()
 );
 
+create index if not exists idx_likes_video on public.video_likes(video_id);
+-- UNIQUE на (video_id, user_id) — только если таблица создана сейчас
+-- ensure unique constraint exists
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'video_likes_video_id_user_id_key'
+      and conrelid = 'public.video_likes'::regclass
+  ) then
+    alter table public.video_likes
+      add constraint video_likes_video_id_user_id_key
+      unique (video_id, user_id);
+  end if;
+end $$;
+
 -- -----------------------------------------------------
--- 8. comments
+-- 8. comments — новая таблица
 -- -----------------------------------------------------
-create table public.comments (
+create table if not exists public.comments (
   id         uuid primary key default gen_random_uuid(),
   video_id   uuid not null references public.videos(id) on delete cascade,
   user_id    uuid not null references public.profiles(id) on delete cascade,
@@ -142,16 +143,16 @@ create table public.comments (
   created_at timestamptz not null default now()
 );
 
+create index if not exists idx_comments_video on public.comments(video_id);
+
 -- -----------------------------------------------------
--- 9. Индексы
+-- 9. Индексы (IF NOT EXISTS для существующих)
 -- -----------------------------------------------------
-create index idx_videos_creator    on public.videos(creator_id);
-create index idx_videos_status     on public.videos(status);
-create index idx_videos_created_at on public.videos(created_at desc);
-create index idx_events_video      on public.video_events(video_id);
-create index idx_events_type       on public.video_events(event_type);
-create index idx_likes_video       on public.video_likes(video_id);
-create index idx_comments_video    on public.comments(video_id);
+create index if not exists idx_videos_creator on public.videos(creator_id);
+create index if not exists idx_videos_status  on public.videos(status);
+create index if not exists idx_videos_created_at on public.videos(created_at desc);
+create index if not exists idx_events_video   on public.video_events(video_id);
+create index if not exists idx_events_type    on public.video_events(event_type);
 
 -- -----------------------------------------------------
 -- 10. updated_at: автообновление
@@ -166,13 +167,20 @@ begin
 end;
 $$;
 
-create trigger trg_profiles_updated_at
-  before update on public.profiles
-  for each row execute function public.update_updated_at_column();
-
-create trigger trg_videos_updated_at
-  before update on public.videos
-  for each row execute function public.update_updated_at_column();
+-- Триггеры — только если не существуют
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'trg_profiles_updated_at') then
+    create trigger trg_profiles_updated_at
+      before update on public.profiles
+      for each row execute function public.update_updated_at_column();
+  end if;
+  if not exists (select 1 from pg_trigger where tgname = 'trg_videos_updated_at') then
+    create trigger trg_videos_updated_at
+      before update on public.videos
+      for each row execute function public.update_updated_at_column();
+  end if;
+end $$;
 
 -- -----------------------------------------------------
 -- 11. Автосоздание профиля при регистрации
@@ -198,6 +206,7 @@ begin
 end;
 $$;
 
+-- Пересоздаём триггер на auth.users (гарантируем, что он есть)
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
@@ -206,101 +215,63 @@ create trigger on_auth_user_created
 -- -----------------------------------------------------
 -- 12. RLS
 -- -----------------------------------------------------
-alter table public.profiles       enable row level security;
-alter table public.videos         enable row level security;
-alter table public.products       enable row level security;
-alter table public.video_products enable row level security;
-alter table public.video_events   enable row level security;
-alter table public.video_likes    enable row level security;
-alter table public.comments       enable row level security;
+-- profiles — уже включён
+alter table public.video_events  enable row level security;
+alter table public.video_likes   enable row level security;
+alter table public.comments      enable row level security;
 
--- profiles: публичное чтение (только публичные поля), правка — только своя
-create policy "profiles_select_public"
-  on public.profiles for select
-  using (true);
-
-create policy "profiles_insert_own"
-  on public.profiles for insert
-  with check (auth.uid() = id);
-
-create policy "profiles_update_own"
-  on public.profiles for update
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
-
--- videos: публично только published; автор видит и правит свои
-create policy "videos_select_published"
-  on public.videos for select
-  using (status = 'published');
-
-create policy "videos_select_own"
-  on public.videos for select
-  using (creator_id = auth.uid());
-
-create policy "videos_insert_own"
-  on public.videos for insert
-  with check (creator_id = auth.uid());
-
-create policy "videos_update_own"
-  on public.videos for update
-  using (creator_id = auth.uid())
-  with check (creator_id = auth.uid());
-
-create policy "videos_delete_own"
-  on public.videos for delete
-  using (creator_id = auth.uid());
-
--- products: публичное чтение, создание — авторизованным
-create policy "products_select_public"
-  on public.products for select
-  using (true);
-
-create policy "products_insert_auth"
-  on public.products for insert
-  with check (auth.uid() is not null);
-
--- video_products: публичное чтение, создание — авторизованным
-create policy "video_products_select_public"
-  on public.video_products for select
-  using (true);
-
-create policy "video_products_insert_auth"
-  on public.video_products for insert
-  with check (auth.uid() is not null);
-
--- video_events: только INSERT (write-only), SELECT заблокирован
-create policy "video_events_insert_any"
+-- video_events: только INSERT
+drop policy if exists "Everyone can insert events" on public.video_events;
+create policy "Everyone can insert events"
   on public.video_events for insert
   with check (true);
 
--- video_likes: чтение публичное, изменение — только свои
-create policy "video_likes_select_public"
+-- video_likes
+drop policy if exists "Public read likes" on public.video_likes;
+create policy "Public read likes"
   on public.video_likes for select
   using (true);
 
-create policy "video_likes_insert_own"
+drop policy if exists "Users like own" on public.video_likes;
+create policy "Users like own"
   on public.video_likes for insert
   with check (user_id = auth.uid());
 
-create policy "video_likes_delete_own"
+drop policy if exists "Users unlike own" on public.video_likes;
+create policy "Users unlike own"
   on public.video_likes for delete
   using (user_id = auth.uid());
 
--- comments: чтение публичное, создание — своё, удаление — своё
-create policy "comments_select_public"
+-- comments
+drop policy if exists "Public read comments" on public.comments;
+create policy "Public read comments"
   on public.comments for select
   using (true);
 
-create policy "comments_insert_own"
+drop policy if exists "Users create own comments" on public.comments;
+create policy "Users create own comments"
   on public.comments for insert
   with check (user_id = auth.uid());
 
-create policy "comments_delete_own"
+drop policy if exists "Users delete own comments" on public.comments;
+create policy "Users delete own comments"
   on public.comments for delete
   using (user_id = auth.uid());
 
+-- products: добавить недостающие политики
+drop policy if exists "Auth users insert products" on public.products;
+create policy "Auth users insert products"
+  on public.products for insert
+  with check (auth.uid() is not null);
+
+-- video_products: добавить недостающие политики
+drop policy if exists "Auth users insert video_products" on public.video_products;
+create policy "Auth users insert video_products"
+  on public.video_products for insert
+  with check (auth.uid() is not null);
+
 -- -----------------------------------------------------
--- 13. Права доступа (после DROP их нужно вернуть)
+-- 13. Права доступа (идиемпотентно)
 -- -----------------------------------------------------
 grant usage on schema public to anon, authenticated;
 
@@ -320,20 +291,13 @@ grant insert, update on public.profiles to authenticated;
 commit;
 
 -- =====================================================
--- Проверка после применения (выполни отдельно):
+-- Проверка (выполни отдельно):
 --
---   -- 1) все 7 таблиц на месте
 --   select table_name from information_schema.tables
 --    where table_schema = 'public' order by table_name;
 --
---   -- 2) enum-значения
 --   select t.typname, e.enumlabel
 --     from pg_type t join pg_enum e on e.enumtypid = t.oid
 --    where t.typname in ('video_status','marketplace','event_type')
 --    order by t.typname, e.enumsortorder;
---
---   -- 3) RLS включён
---   select relname, relrowsecurity from pg_class
---    where relname in ('profiles','videos','products','video_products',
---                      'video_events','video_likes','comments');
 -- =====================================================
