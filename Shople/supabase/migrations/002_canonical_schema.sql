@@ -70,15 +70,16 @@ alter table public.videos
   add constraint videos_creator_id_fkey
     foreign key (creator_id) references public.profiles(id) on delete cascade;
 
--- Исправить check статуса: failed → rejected
+-- Исправить статус: text → enum (сначала сбросить default, потом перевести, потом вернуть)
 alter table public.videos drop constraint if exists videos_status_check;
--- video_status enum уже есть, но столбец — text → переводим в enum
+alter table public.videos alter column status drop default;
 alter table public.videos
   alter column status type public.video_status
   using (case status
     when 'failed' then 'rejected'::public.video_status
     else status::public.video_status
   end);
+alter table public.videos alter column status set default 'draft'::public.video_status;
 
 -- -----------------------------------------------------
 -- 4. products — marketplace text → enum
