@@ -49,12 +49,12 @@ export default function RegisterForm() {
       }
 
       // Создаём профиль сразу после успешной регистрации
+      // Триггер handle_new_user() уже делает это, но дублируем для надёжности
       if (data.user?.id) {
         const { error: profileError } = await supabase
           .from('profiles')
-          .insert({
+          .upsert({
             id: data.user.id,
-            email: data.user.email || email,
             display_name: email.split('@')[0],
           })
 
