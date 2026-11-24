@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import { DM_Sans, Manrope } from "next/font/google";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import NavContainer from "@/components/navigation/NavContainer";
+import { createClient } from "@/lib/supabase/server";
+import "@/styles/globals.css";
+
+const dmSans = DM_Sans({
+  subsets: ["latin-ext"],
+  weight: ["300", "400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const manrope = Manrope({
+  subsets: ["cyrillic", "latin"],
+  weight: ["200", "300", "400", "500", "600", "700", "800"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Shople - Video Marketplace",
+  description: "Shoppable video marketplace with short vertical videos",
+};
+
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  // Получаем текущего пользователя для навигации
+  let user = null
+  try {
+    const supabase = await createClient()
+    if (supabase) {
+      const { data: { user: authUser } } = await supabase.auth.getUser()
+      if (authUser) {
+        user = {
+          name: authUser.user_metadata.display_name || authUser.email?.split('@')[0] || 'Пользователь',
+          id: authUser.id,
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('Failed to get user:', error)
+  }
+
+  return (
+    <html lang="ru" className="dark" suppressHydrationWarning>
+      <body className={`${dmSans.variable} ${manrope.variable} antialiased`}>
+        <ErrorBoundary>
+          <NavContainer
+            user={user}
+          >
+            {children}
+          </NavContainer>
+        </ErrorBoundary>
+      </body>
+    </html>
+  );
+}

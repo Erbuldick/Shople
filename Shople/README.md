@@ -1,0 +1,188 @@
+# 📱 Shople — Shoppable Video Marketplace
+
+Video-first marketplace where each short vertical video (9:16) is linked to a marketplace product. Users watch videos → see product cards → click "Buy" → opens product in marketplace app (WB/Ozon/Yandex Market/Kaspi).
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Node.js 18+
+- npm or yarn
+- Supabase account (free tier)
+
+### Installation
+```bash
+# Clone repository
+git clone https://github.com/YOUR_USERNAME/shople.git
+cd shople
+
+# Install dependencies
+npm install
+
+# Set up environment variables
+cp .env.local.example .env.local
+# Edit .env.local with your Supabase credentials
+
+# Run development server
+npm run dev
+```
+
+Visit http://localhost:3000
+
+## 📁 Project Structure
+
+```
+Shople/
+├── src/
+│   ├── app/                    # Next.js App Router pages
+│   │   ├── (auth)/             # Login & Register
+│   │   ├── creatorstudio/      # Admin dashboard
+│   │   ├── profile/[id]/       # Author profiles
+│   │   └── page.tsx            # Public feed
+│   ├── components/             # React components
+│   │   ├── auth/               # Login/Register forms
+│   │   ├── player/             # HLS player & feed
+│   │   ├── product/            # Product cards
+│   │   ├── social/             # Likes, saves, share
+│   │   ├── upload/             # Video upload UI
+│   │   └── ui/                 # Erid banner, etc.
+│   ├── lib/                    # Utilities
+│   │   ├── supabase/           # DB client
+│   │   ├── analytics.ts        # Event tracking
+│   │   └── mobzio.ts           # Deeplink generation
+│   ├── hooks/                  # Custom React hooks
+│   └── types/                  # TypeScript interfaces
+├── proxy/                      # Node.js proxy for VdoHide
+│   └── src/index.ts            # Express server
+├── supabase/
+│   └── migrations/             # Database migrations
+├── docs/
+│   ├── DEPLOYMENT.md           # Deployment guide
+│   └── ideas/                  # Product ideas
+└── harness/                    # Testing framework
+```
+
+## 🛠 Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | Next.js 15, React 19, TypeScript |
+| **Styling** | Tailwind CSS (dark theme) |
+| **Video Player** | hls.js + native <video> |
+| **Feed** | Custom snap-scroll with IntersectionObserver |
+| **Database** | Supabase (PostgreSQL) |
+| **Auth** | Supabase Auth (email/password) |
+| **Video Hosting** | VdoHide (HLS CDN) |
+| **Proxy** | Node.js + Express (on Render) |
+| **Deeplinks** | Mobzio (WB/Ozon/Yandex/Kaspi) |
+| **Deployment** | Vercel (frontend) + Render (proxy) |
+
+## 📋 Features
+
+### Public Feed
+- Fullscreen vertical videos (9:16)
+- Snap-scroll navigation
+- Auto-play on visible, pause when hidden
+- HLS video streaming from VdoHide
+- Product cards with "Buy" button
+- Social actions: likes, saves, share
+- erid advertisement marking
+- Clean screen mode (hide UI on tap)
+
+### Creator Studio
+- Dashboard with stats (views, clicks, conversion)
+- Video library with status badges
+- Drag-and-drop video upload
+- Product linking (WB/Ozon/Yandex/Kaspi)
+- Progress tracking for uploads
+
+### Author Profiles
+- Profile page with avatar, bio, stats
+- Video grid per author
+- Public profile sharing
+
+### Analytics
+- Write-only event tracking (video_started, video_completed, product_clicked)
+- Privacy-first: no user data stored
+- Real-time stats in Creator Studio
+
+## 🔐 Environment Variables
+
+### Frontend (.env.local)
+```env
+NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+NEXT_PUBLIC_PROXY_URL=https://shople-proxy.onrender.com
+```
+
+### Proxy (.env)
+```env
+VDOHIDE_API_KEY=your-vdohide-key
+VDOHIDE_API_URL=https://api.vdohide.com
+SUPABASE_URL=your-supabase-url
+SUPABASE_SERVICE_KEY=your-service-role-key
+PORT=10000
+```
+
+## 🚀 Deployment
+
+See [DEPLOYMENT.md](./docs/DEPLOYMENT.md) for detailed instructions.
+
+### Quick Deploy
+```bash
+# Frontend → Vercel
+vercel deploy --prod
+
+# Proxy → Render
+# Configure in Render dashboard
+```
+
+## 📊 Database Schema
+
+```sql
+profiles              -- User profiles
+videos                -- Video metadata + status
+products              -- Marketplace products
+video_products        -- Many-to-many relationship
+video_events          -- Write-only analytics
+video_likes           -- User likes
+comments              -- Video comments
+```
+
+## 🧪 Development Scripts
+
+```bash
+npm run dev          # Start dev server
+npm run build        # Production build
+npm run start        # Start production server
+npm run lint         # ESLint
+npm run type-check   # TypeScript check
+```
+
+## 📱 Roadmap
+
+- [x] Basic video feed
+- [x] Creator Studio
+- [x] Product cards with deeplinks
+- [x] Analytics tracking
+- [x] Author profiles
+- [ ] AI product recognition from videos
+- [ ] Mobile apps (React Native)
+- [ ] Push notifications
+- [ ] Multi-language support
+- [ ] Advanced analytics dashboard
+- [ ] A/B testing for product placement
+
+## 📄 License
+
+MIT
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create feature branch
+3. Make changes
+4. Submit pull request
+
+## 📞 Support
+
+For questions or issues, open a GitHub issue.

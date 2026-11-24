@@ -1,0 +1,184 @@
+'use client'
+
+import { useEffect, useRef, useState, useCallback } from 'react'
+import Hls from 'hls.js'
+import { useVideoVisibility } from '@/hooks/useVideoVisibility'
+
+interface HlsPlayerProps {
+  hlsUrl: string | null
+  isActive: boolean
+  onPlay?: () => void
+  onPause?: () => void
+}
+
+export default function HlsPlayer({
+  hlsUrl,
+  isActive,
+  onPlay,
+  onPause,
+}: HlsPlayerProps) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const hlsRef = useRef<Hls | null>(null)
+  const [isPlaying, setIsPlaying] = useState(true)
+  const [isMuted, setIsMuted] = useState(true)
+  const [showPlayBtn, setShowPlayBtn] = useState(false)
+
+  const toggleMute = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation()
+    const video = videoRef.current
+    if (!video) return
+    video.muted = !video.muted
+    setIsMuted(video.muted)
+  }, [])
+
+  const handleTogglePlay = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation()
+    const video = videoRef.current
+    if (!video) return
+
+    if (video.paused) {
+      video.play()
+      setIsPlaying(true)
+      setShowPlayBtn(false)
+      onPlay?.()
+    } else {
+      video.pause()
+      setIsPlaying(false)
+      setShowPlayBtn(true)
+      onPause?.()
+    }
+  }, [onPlay, onPause])
+
+  const { isVisible } = useVideoVisibility(
+    () => {
+      const video = videoRef.current
+      if (video && isActive) {
+        video.play().catch(() => {
+          setIsPlaying(false)
+          setShowPlayBtn(true)
+        })
+        setIsPlaying(true)
+        setShowPlayBtn(false)
+        onPlay?.()
+      }
+    },
+    () => {
+      const video = videoRef.current
+      if (video && isActive) {
+        video.pause()
+        setIsPlaying(false)
+        onPause?.()
+      }
+    }
+  )
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !hlsUrl) return
+
+    if (hlsRef.current) {
+      hlsRef.current.destroy()
+      hlsRef.current = null
+    }
+
+    if (hlsUrl.endsWith('.m3u8') && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
+      })
+
+      hlsRef.current = hls
+      hls.loadSource(hlsUrl)
+      hls.attachMedia(video)
+
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (isVisible && isActive) {
+          video.play().catch(() => {
+            setIsPlaying(false)
+            setShowPlayBtn(true)
+          })
+        }
+      })
+
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          switch (data.type) {
+            case Hls.ErrorTypes.NETWORK_ERROR:
+              hls.startLoad()
+              break
+            case Hls.ErrorTypes.MEDIA_ERROR:
+              hls.recoverMediaError()
+              break
+            default:
+              hls.destroy()
+              break
+          }
+        }
+      })
+    } else if ('canPlayType' in video && video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = hlsUrl
+    }
+
+    const handleEnded = () => {
+      setIsPlaying(false)
+      setShowPlayBtn(true)
+    }
+
+    video.addEventListener('ended', handleEnded)
+
+    return () => {
+      video.removeEventListener('ended', handleEnded)
+      if (hlsRef.current) {
+        hlsRef.current.destroy()
+        hlsRef.current = null
+      }
+    }
+  }, [hlsUrl, isVisible, isActive, onPlay, onPause])
+
+  return (
+    <div className="relative w-full h-full bg-black">
+      {/* Video */}
+      <video
+        ref={videoRef}
+        className="w-full h-full object-contain"
+        muted={isMuted}
+        playsInline
+        loop
+        preload="metadata"
+        onClick={handleTogglePlay}
+      />
+
+      {/* Play/Pause overlay */}
+      {showPlayBtn && (
+        <div
+          className="absolute inset-0 flex items-center justify-center bg-black/30 cursor-pointer"
+          onClick={handleTogglePlay}
+        >
+          <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center">
+            <svg className="w-10 h-10 text-white ml-1" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </div>
+        </div>
+      )}
+
+      {/* Mute button — top right */}
+      <button
+        onClick={toggleMute}
+        className="absolute top-3 right-3 w-10 h-10 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white/70 hover:text-white transition-colors"
+        aria-label={isMuted ? 'Unmute' : 'Mute'}
+      >
+        {isMuted ? (
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        ) : (
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+        )}
+      </button>
+    </div>
+  )
+}

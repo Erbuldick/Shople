@@ -1,0 +1,682 @@
+'use client';
+
+import { useState } from "react";
+
+// ─── Типы ───────────────────────────────────────────────────────────
+interface NotificationSettings {
+  newSubscribers: boolean;
+  likesComments: boolean;
+  sales: boolean;
+}
+
+type FormStatus = "idle" | "saving" | "success" | "error";
+
+// ─── Секция: Профиль ──────────────────────────────────────────────
+function ProfileSection({
+  onSave,
+}: {
+  onSave: (data: { displayName: string; email: string; bio: string }) => void;
+}) {
+  const [displayName, setDisplayName] = useState("");
+  const [email] = useState("");
+  const [bio, setBio] = useState("");
+  const [status, setStatus] = useState<FormStatus>("idle");
+
+  const handleSave = () => {
+    setStatus("saving");
+    onSave({ displayName, email, bio });
+    setTimeout(() => {
+      setStatus("success");
+      setTimeout(() => setStatus("idle"), 2000);
+    }, 800);
+  };
+
+  return (
+    <div className="fade-card p-6 fade-up">
+      <h2 className="text-xl text-white font-bold mb-6">Профиль</h2>
+
+      <div className="space-y-5">
+        {/* Отображаемое имя */}
+        <div>
+          <label
+            htmlFor="displayName"
+            className="block text-sm text-white/60 mb-2 font-medium"
+          >
+            Отображаемое имя
+          </label>
+          <input
+            id="displayName"
+            type="text"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Ваше имя"
+            className="fade-input w-full"
+            aria-describedby="displayName-hint"
+          />
+          <p id="displayName-hint" className="text-white/30 text-xs mt-1.5">
+            Как вас будут видеть подписчики
+          </p>
+        </div>
+
+        {/* Email (readonly) */}
+        <div>
+          <label
+            htmlFor="email"
+            className="block text-sm text-white/60 mb-2 font-medium"
+          >
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            value={email}
+            readOnly
+            placeholder="email@example.com"
+            className="fade-input w-full cursor-not-allowed opacity-50"
+            aria-describedby="email-hint"
+          />
+          <p id="email-hint" className="text-white/30 text-xs mt-1.5">
+            Email нельзя изменить
+          </p>
+        </div>
+
+        {/* Био */}
+        <div>
+          <label
+            htmlFor="bio"
+            className="block text-sm text-white/60 mb-2 font-medium flex items-center justify-between"
+          >
+            <span>О себе</span>
+            <span
+              className={`text-xs tabular-nums ${
+                bio.length >= 200
+                  ? "text-red-400"
+                  : bio.length >= 170
+                  ? "text-amber-400"
+                  : "text-white/30"
+              }`}
+            >
+              {bio.length}/200
+            </span>
+          </label>
+          <textarea
+            id="bio"
+            value={bio}
+            onChange={(e) => {
+              if (e.target.value.length <= 200) {
+                setBio(e.target.value);
+              }
+            }}
+            placeholder="Расскажите о себе..."
+            rows={3}
+            maxLength={200}
+            className="fade-input w-full resize-none"
+            aria-describedby="bio-hint"
+          />
+          <p id="bio-hint" className="text-white/30 text-xs mt-1.5">
+            Максимум 200 символов
+          </p>
+        </div>
+
+        {/* Кнопка сохранения */}
+        <div className="flex items-center gap-3 pt-2">
+          <button
+            onClick={handleSave}
+            disabled={status === "saving" || !displayName.trim()}
+            className={`fade-button flex items-center gap-2 ${
+              status === "saving" || !displayName.trim()
+                ? "opacity-50 cursor-not-allowed"
+                : ""
+            }`}
+            aria-label="Сохранить изменения профиля"
+          >
+            {status === "saving" ? (
+              <>
+                <svg
+                  className="w-4 h-4 animate-spin"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                  />
+                </svg>
+                <span>Сохранение…</span>
+              </>
+            ) : status === "success" ? (
+              <>
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                <span>Сохранено</span>
+              </>
+            ) : (
+              <span>Сохранить</span>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Секция: Безопасность ─────────────────────────────────────────
+function SecuritySection({
+  onPasswordChange,
+}: {
+  onPasswordChange: (data: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => void;
+}) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [status, setStatus] = useState<FormStatus>("idle");
+  const [showPasswords, setShowPasswords] = useState(false);
+
+  const handleChangePassword = () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setStatus("error");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setStatus("error");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setStatus("error");
+      return;
+    }
+
+    setStatus("saving");
+    onPasswordChange({
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    });
+    setTimeout(() => {
+      setStatus("success");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setTimeout(() => setStatus("idle"), 2000);
+    }, 800);
+  };
+
+  const passwordStrength = (pw: string) => {
+    if (!pw) return { level: 0, label: "", color: "" };
+    if (pw.length < 6) return { level: 1, label: "Слабый", color: "text-red-400" };
+    if (pw.length < 10) return { level: 2, label: "Средний", color: "text-amber-400" };
+    return { level: 3, label: "Сильный", color: "text-emerald-400" };
+  };
+
+  const strength = passwordStrength(newPassword);
+
+  return (
+    <div className="fade-card p-6 fade-up">
+      <h2 className="text-xl text-white font-bold mb-6">Безопасность</h2>
+
+      <div className="space-y-5">
+        {/* Текущий пароль */}
+        <div>
+          <label
+            htmlFor="currentPassword"
+            className="block text-sm text-white/60 mb-2 font-medium"
+          >
+            Текущий пароль
+          </label>
+          <input
+            id="currentPassword"
+            type={showPasswords ? "text" : "password"}
+            value={currentPassword}
+            onChange={(e) => {
+              setCurrentPassword(e.target.value);
+              if (status === "error") setStatus("idle");
+            }}
+            placeholder="Введите текущий пароль"
+            className="fade-input w-full"
+          />
+        </div>
+
+        {/* Новый пароль */}
+        <div>
+          <label
+            htmlFor="newPassword"
+            className="block text-sm text-white/60 mb-2 font-medium"
+          >
+            Новый пароль
+          </label>
+          <input
+            id="newPassword"
+            type={showPasswords ? "text" : "password"}
+            value={newPassword}
+            onChange={(e) => {
+              setNewPassword(e.target.value);
+              if (status === "error") setStatus("idle");
+            }}
+            placeholder="Минимум 8 символов"
+            className="fade-input w-full"
+          />
+          {newPassword && (
+            <div className="flex items-center gap-2 mt-2">
+              <div className="flex gap-1 flex-1">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                      i <= strength.level
+                        ? strength.color === "text-red-400"
+                          ? "bg-red-400"
+                          : strength.color === "text-amber-400"
+                          ? "bg-amber-400"
+                          : "bg-emerald-400"
+                        : "bg-white/10"
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className={`text-xs font-medium ${strength.color}`}>
+                {strength.label}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Подтверждение пароля */}
+        <div>
+          <label
+            htmlFor="confirmPassword"
+            className="block text-sm text-white/60 mb-2 font-medium"
+          >
+            Подтверждение пароля
+          </label>
+          <input
+            id="confirmPassword"
+            type={showPasswords ? "text" : "password"}
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              if (status === "error") setStatus("idle");
+            }}
+            placeholder="Повторите новый пароль"
+            className={`fade-input w-full ${
+              confirmPassword && confirmPassword !== newPassword
+                ? "ring-1 ring-red-500/50"
+                : ""
+            }`}
+          />
+          {confirmPassword && newPassword !== confirmPassword && (
+            <p className="text-red-400 text-xs mt-1.5">Пароли не совпадают</p>
+          )}
+        </div>
+
+        {/* Переключатель видимости паролей */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPasswords(!showPasswords)}
+            className="text-xs text-white/40 hover:text-white/70 transition-colors duration-200"
+            aria-label={showPasswords ? "Скрыть пароли" : "Показать пароли"}
+          >
+            {showPasswords ? "Скрыть пароли" : "Показать пароли"}
+          </button>
+        </div>
+
+        {/* Кнопка изменения пароля */}
+        <div className="flex items-center gap-3 pt-2">
+          <button
+            onClick={handleChangePassword}
+            disabled={
+              status === "saving" ||
+              !currentPassword ||
+              !newPassword ||
+              !confirmPassword ||
+              newPassword !== confirmPassword ||
+              newPassword.length < 8
+            }
+            className={`fade-button flex items-center gap-2 ${
+              status === "saving" ||
+              !currentPassword ||
+              !newPassword ||
+              !confirmPassword ||
+              newPassword !== confirmPassword ||
+              newPassword.length < 8
+                ? "opacity-50 cursor-not-allowed"
+                : ""
+            }`}
+            aria-label="Изменить пароль"
+          >
+            {status === "saving" ? (
+              <>
+                <svg
+                  className="w-4 h-4 animate-spin"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                  />
+                </svg>
+                <span>Изменение…</span>
+              </>
+            ) : status === "success" ? (
+              <>
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+                <span>Пароль изменён</span>
+              </>
+            ) : (
+              <span>Изменить пароль</span>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Секция: Уведомления ──────────────────────────────────────────
+function NotificationsSection({
+  settings,
+  onChange,
+}: {
+  settings: NotificationSettings;
+  onChange: (settings: NotificationSettings) => void;
+}) {
+  const toggle = (key: keyof NotificationSettings) => {
+    onChange({ ...settings, [key]: !settings[key] });
+  };
+
+  const items: {
+    key: keyof NotificationSettings;
+    label: string;
+    description: string;
+    icon: string;
+  }[] = [
+    {
+      key: "newSubscribers",
+      label: "Новые подписчики",
+      description: "Уведомлять, когда кто-то подписывается на ваш канал",
+      icon: "👥",
+    },
+    {
+      key: "likesComments",
+      label: "Лайки и комментарии",
+      description: "Уведомлять о новых лайках и комментариях к вашим видео",
+      icon: "💬",
+    },
+    {
+      key: "sales",
+      label: "Продажи товаров",
+      description: "Уведомлять о покупках через ваши ссылки",
+      icon: "🛒",
+    },
+  ];
+
+  return (
+    <div className="fade-card p-6 fade-up">
+      <h2 className="text-xl text-white font-bold mb-2">Уведомления</h2>
+      <p className="text-white/40 text-sm mb-6">
+        Выберите, какие уведомления вы хотите получать
+      </p>
+
+      <div className="space-y-4">
+        {items.map((item) => (
+          <label
+            key={item.key}
+            className={`flex items-start gap-4 p-4 rounded-2xl transition-all duration-200 cursor-pointer ${
+              settings[item.key]
+                ? "bg-white/[0.04]"
+                : "hover:bg-white/[0.02]"
+            }`}
+          >
+            {/* Кастомный чекбокс */}
+            <div className="flex-shrink-0 mt-0.5">
+              <div
+                onClick={() => toggle(item.key)}
+                className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all duration-200 ${
+                  settings[item.key]
+                    ? "bg-[var(--accent)] border-[var(--accent)]"
+                    : "border-white/20 hover:border-white/40"
+                }`}
+                role="checkbox"
+                aria-checked={settings[item.key]}
+                aria-label={item.label}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    toggle(item.key);
+                  }
+                }}
+              >
+                {settings[item.key] && (
+                  <svg
+                    className="w-3 h-3 text-white"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={3}
+                      d="M5 13l4 4L19 7"
+                    />
+                  </svg>
+                )}
+              </div>
+            </div>
+
+            {/* Текст */}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-base">{item.icon}</span>
+                <span className="text-white/90 text-sm font-medium">
+                  {item.label}
+                </span>
+              </div>
+              <p className="text-white/35 text-xs mt-0.5">{item.description}</p>
+            </div>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Секция: Опасная зона ─────────────────────────────────────────
+function DangerZone({
+  onDelete,
+}: {
+  onDelete: () => void;
+}) {
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [status, setStatus] = useState<FormStatus>("idle");
+
+  const handleDelete = () => {
+    if (confirmText !== "Удалить") return;
+    setStatus("saving");
+    setTimeout(() => {
+      onDelete();
+    }, 800);
+  };
+
+  return (
+    <div className="fade-card p-6 fade-up border-red-500/20">
+      <h2 className="text-xl text-red-400 font-bold mb-2">Опасная зона</h2>
+      <p className="text-white/40 text-sm mb-6">
+        необратимые действия с аккаунтом
+      </p>
+
+      <div className="flex items-start justify-between gap-4 p-4 rounded-2xl bg-red-500/5 border border-red-500/10">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-red-400 text-sm font-medium">
+              Удалить аккаунт
+            </span>
+          </div>
+          <p className="text-white/30 text-xs">
+            Это действие нельзя отменить. Все ваши видео, товары и данные будут
+            удалены навсегда.
+          </p>
+        </div>
+
+        {!showConfirm ? (
+          <button
+            onClick={() => setShowConfirm(true)}
+            className="flex-shrink-0 px-4 py-2 text-sm text-red-400 border border-red-500/30 rounded-xl hover:bg-red-500/10 hover:border-red-500/50 transition-all duration-200"
+            aria-label="Начать процесс удаления аккаунта"
+          >
+            Удалить аккаунт
+          </button>
+        ) : (
+          <div className="flex-shrink-0 space-y-3 w-full max-w-xs">
+            <p className="text-red-400/80 text-xs">
+              Для подтверждения введите <strong className="text-red-400">Удалить</strong>
+            </p>
+            <input
+              type="text"
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              placeholder="Удалить"
+              className="fade-input w-full text-sm py-2.5"
+              aria-label="Введите Удалить для подтверждения"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={handleDelete}
+                disabled={
+                  status === "saving" || confirmText !== "Удалить"
+                }
+                className={`flex-1 py-2 text-sm font-medium rounded-xl transition-all duration-200 ${
+                  status === "saving" || confirmText !== "Удалить"
+                    ? "bg-red-500/20 text-red-400/40 cursor-not-allowed"
+                    : "bg-red-500 text-white hover:bg-red-600"
+                }`}
+                aria-label="Подтвердить удаление аккаунта"
+              >
+                {status === "saving" ? "Удаление…" : "Подтвердить"}
+              </button>
+              <button
+                onClick={() => {
+                  setShowConfirm(false);
+                  setConfirmText("");
+                }}
+                className="flex-1 py-2 text-sm font-medium rounded-xl bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/70 transition-all duration-200"
+                aria-label="Отменить удаление аккаунта"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Основная страница ──────────────────────────────────────────────
+export default function ProfileSettings() {
+  const [notifications, setNotifications] = useState<NotificationSettings>({
+    newSubscribers: true,
+    likesComments: true,
+    sales: false,
+  });
+
+  const handleProfileSave = (data: {
+    displayName: string;
+    email: string;
+    bio: string;
+  }) => {
+    console.log("Профиль сохранён:", data);
+    // TODO: вызов API для сохранения профиля
+  };
+
+  const handlePasswordChange = (data: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    console.log("Пароль изменён:", data);
+    // TODO: вызов API для смены пароля
+  };
+
+  const handleNotificationsChange = (settings: NotificationSettings) => {
+    console.log("Уведомления:", settings);
+    setNotifications(settings);
+    // TODO: вызов API для сохранения настроек уведомлений
+  };
+
+  const handleDeleteAccount = () => {
+    console.log("Аккаунт удалён");
+    // TODO: вызов API для удаления аккаунта + редирект
+  };
+
+  return (
+    <div className="p-8 min-h-screen">
+      {/* Header */}
+      <div className="mb-10 fade-up">
+        <h1 className="text-4xl text-white mb-2">Настройки</h1>
+        <p className="text-white/50 text-sm">
+          Управляйте профилем, безопасностью и уведомлениями
+        </p>
+      </div>
+
+      {/* Секции настроек */}
+      <div className="space-y-6 max-w-2xl">
+        <ProfileSection onSave={handleProfileSave} />
+        <SecuritySection onPasswordChange={handlePasswordChange} />
+        <NotificationsSection
+          settings={notifications}
+          onChange={handleNotificationsChange}
+        />
+        <DangerZone onDelete={handleDeleteAccount} />
+      </div>
+    </div>
+  );
+}
