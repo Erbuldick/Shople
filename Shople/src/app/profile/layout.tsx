@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import ProfileSidebar from "@/components/auth/ProfileSidebar";
 
 export const metadata: Metadata = {
   title: "Личный кабинет — Shople",
@@ -15,9 +14,9 @@ export default async function ProfileLayout({
 }) {
   const supabase = await createClient();
 
+  // Демо-режим без Supabase: пускаем без проверки
   if (!supabase) {
-    // Демо режим без auth
-    return <ProfileSidebar>{children}</ProfileSidebar>;
+    return <>{children}</>;
   }
 
   const { data: { user } } = await supabase.auth.getUser();
@@ -26,5 +25,6 @@ export default async function ProfileLayout({
     redirect("/login");
   }
 
-  return <ProfileSidebar>{children}</ProfileSidebar>;
+  // Навигация живёт в NavContainer — здесь только контент
+  return <>{children}</>;
 }

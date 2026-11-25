@@ -2,95 +2,89 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-
-interface BottomNavItem {
-  href: string
-  label: string
-  icon: string
-}
+import { PUBLIC_ITEMS, UPLOAD_ITEM, getActiveHref } from './nav-items'
+import { UserIcon, LoginIcon } from './icons'
 
 interface BottomBarProps {
   user?: { name: string; id: string }
-  onUpload?: () => void
 }
 
-export default function BottomBar({ user, onUpload }: BottomBarProps) {
+export default function BottomBar({ user }: BottomBarProps) {
   const pathname = usePathname()
   const isLoggedIn = !!user
 
-  const tabs: BottomNavItem[] = [
-    { href: '/', label: 'Лента', icon: '🏠' },
-    { href: '/trending', label: 'Топ', icon: '🔥' },
-    { href: '/explore', label: 'Поиск', icon: '🔍' },
-  ]
+  const profileHref = isLoggedIn && user ? `/profile/${user.id}` : '/login'
+  const profileLabel = isLoggedIn ? 'Профиль' : 'Войти'
+  const ProfileIcon = isLoggedIn ? UserIcon : LoginIcon
 
-  // Профиль автора (публичный)
-  let profileTab: BottomNavItem | null = null
-  if (isLoggedIn && user) {
-    profileTab = {
-      href: `/profile/${user.id}`,
-      label: 'Профиль',
-      icon: '👤',
-    }
-  }
+  const mobileItems = isLoggedIn
+    ? [...PUBLIC_ITEMS, UPLOAD_ITEM]
+    : PUBLIC_ITEMS
 
-  // Если не авторизован — показываем "Войти"
-  if (!isLoggedIn) {
-    tabs.push({ href: '/login', label: 'Войти', icon: '🔑' })
-  }
+  const activeHref = getActiveHref(pathname, [...mobileItems])
+
+  // Профиль активен только на публичной странице автора
+  const profileActive = isLoggedIn && pathname === profileHref
 
   return (
-    <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--background)]/95 backdrop-blur-xl border-t border-white/5">
-      <div className="flex items-center justify-around py-2 px-4">
-        {/* Public tabs */}
-        {tabs.map((tab) => {
-          const isActive = pathname === tab.href
+    <nav
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--background)]/95 backdrop-blur-xl border-t border-white/5"
+      aria-label="Мобильная навигация"
+    >
+      <div className="flex items-center justify-around px-2 py-2">
+        {mobileItems.map((item) => {
+          const active = activeHref === item.href
+          const isUpload = item.href === UPLOAD_ITEM.href
+          const Icon = item.icon
+
           return (
             <Link
-              key={tab.href}
-              href={tab.href}
-              className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-200"
+              key={item.href}
+              href={item.href}
+              aria-label={item.label}
+              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-colors ${
+                isUpload ? 'bg-[var(--accent)]/10' : ''
+              }`}
             >
-              <span className={`text-xl transition-colors duration-200 ${
-                isActive ? 'text-[var(--accent)]' : 'text-white/40'
-              }`}>
-                {tab.icon}
+              <span
+                className={
+                  isUpload
+                    ? 'text-[var(--accent)]'
+                    : active
+                      ? 'text-[var(--accent)]'
+                      : 'text-white/40'
+                }
+              >
+                <Icon width={20} height={20} />
               </span>
-              <span className={`text-[10px] font-medium transition-colors duration-200 ${
-                isActive ? 'text-[var(--accent)]' : 'text-white/40'
-              }`}>
-                {tab.label}
+              <span
+                className={`text-[10px] font-medium ${
+                  active || isUpload ? 'text-[var(--accent)]' : 'text-white/40'
+                }`}
+              >
+                {isUpload ? 'Загрузить' : item.label}
               </span>
             </Link>
           )
         })}
 
-        {/* Upload button (если авторизован) */}
-        {isLoggedIn && onUpload && (
-          <button
-            onClick={onUpload}
-            className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--accent)]/10 transition-all duration-200"
+        <Link
+          href={profileHref}
+          aria-label={profileLabel}
+          className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl"
+        >
+          <span className={profileActive ? 'text-[var(--accent)]' : 'text-white/40'}>
+            <ProfileIcon width={20} height={20} />
+          </span>
+          <span
+            className={`text-[10px] font-medium ${
+              profileActive ? 'text-[var(--accent)]' : 'text-white/40'
+            }`}
           >
-            <span className="text-xl text-[var(--accent)]">📤</span>
-            <span className="text-[10px] font-medium text-[var(--accent)]">Загрузить</span>
-          </button>
-        )}
-
-        {/* Profile tab */}
-        {profileTab && (
-          <Link
-            href={profileTab.href}
-            className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-200"
-          >
-            <span className="text-xl text-white/40">
-              {profileTab.icon}
-            </span>
-            <span className="text-[10px] font-medium text-white/40">
-              Профиль
-            </span>
-          </Link>
-        )}
+            {profileLabel}
+          </span>
+        </Link>
       </div>
-    </div>
+    </nav>
   )
 }
