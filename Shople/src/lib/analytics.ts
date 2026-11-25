@@ -9,17 +9,14 @@ export async function trackEvent(videoId: string, eventType: EventType) {
     return
   }
 
-  // Write-only insert, no select
-  await supabase
+  // Write-only insert: НЕ вызываем .select(), иначе PostgREST требует
+  // SELECT-право, которого у video_events намеренно нет.
+  const { error } = await supabase
     .from('video_events')
-    .insert({
-      video_id: videoId,
-      event_type: eventType,
-    })
-    .select()
-    .then(({ error }) => {
-      if (error) {
-        console.error('Analytics track error:', error)
-      }
-    })
+    .insert({ video_id: videoId, event_type: eventType })
+
+  if (error) {
+    // Аналитика не должна ломать UX — только предупреждение
+    console.warn('Analytics track skipped:', error.message)
+  }
 }

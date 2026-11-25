@@ -26,17 +26,25 @@ export default function ProductCard({ title, price, imageUrl, deeplink = '#', on
     <div className={`fade-card p-3 ${showButton ? '' : 'fade-up'}`}>
       <div className="flex gap-3">
         {/* Product Image */}
-        <div className="relative w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden">
-          {!imageLoaded && (
-            <div className="absolute inset-0 bg-white/5 animate-pulse rounded-xl" />
+        <div className="relative w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden bg-white/5">
+          {!imageUrl ? (
+            // Нет картинки — не грузим next/image и не подставляем битый файл
+            <span className="absolute inset-0 flex items-center justify-center text-xl">🛍️</span>
+          ) : (
+            <>
+              {!imageLoaded && (
+                <div className="absolute inset-0 bg-white/5 animate-pulse rounded-xl" />
+              )}
+              <Image
+                src={imageUrl}
+                alt={title}
+                fill
+                sizes="56px"
+                className={`object-cover transition-all duration-500 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
+                onLoad={() => setImageLoaded(true)}
+              />
+            </>
           )}
-          <Image
-            src={imageUrl || '/placeholder.png'}
-            alt={title}
-            fill
-            className={`object-cover transition-all duration-500 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
-            onLoad={() => setImageLoaded(true)}
-          />
         </div>
 
         {/* Product Info */}

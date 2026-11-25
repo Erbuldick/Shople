@@ -48,7 +48,10 @@ export default async function RootLayout({
 
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
-      <body className={`${dmSans.variable} ${manrope.variable} antialiased`}>
+      <body
+        className={`${dmSans.variable} ${manrope.variable} antialiased`}
+        suppressHydrationWarning
+      >
         <ErrorBoundary>
           <NavContainer
             user={user}
