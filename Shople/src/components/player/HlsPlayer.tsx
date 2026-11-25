@@ -9,6 +9,8 @@ interface HlsPlayerProps {
   isActive: boolean
   onPlay?: () => void
   onPause?: () => void
+  /** Запускать воспроизведение сразу после загрузки (для модалки) */
+  autoPlay?: boolean
 }
 
 export default function HlsPlayer({
@@ -16,6 +18,7 @@ export default function HlsPlayer({
   isActive,
   onPlay,
   onPause,
+  autoPlay = false,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -49,7 +52,7 @@ export default function HlsPlayer({
     }
   }, [onPlay, onPause])
 
-  const { isVisible } = useVideoVisibility(
+  const { ref: containerRef, isVisible } = useVideoVisibility(
     () => {
       const video = videoRef.current
       if (video && isActive) {
@@ -127,7 +130,7 @@ export default function HlsPlayer({
     }
 
     const handleLoadedData = () => {
-      if (isVisible && isActive) {
+      if (autoPlay || (isVisible && isActive)) {
         video.play().catch(() => {
           setIsPlaying(false)
           setShowPlayBtn(true)
@@ -151,10 +154,10 @@ export default function HlsPlayer({
         hlsRef.current = null
       }
     }
-  }, [hlsUrl, isVisible, isActive, onPlay, onPause])
+  }, [hlsUrl, isVisible, isActive, onPlay, onPause, autoPlay])
 
   return (
-    <div className="relative w-full h-full bg-black">
+    <div ref={containerRef} className="relative w-full h-full bg-black">
       {/* Video */}
       <video
         ref={videoRef}

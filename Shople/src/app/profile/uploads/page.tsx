@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, useRef } from 'react'
+import { VIDEO_CATEGORIES } from '@/lib/categories'
 
 interface UploadResponse {
   success?: boolean
@@ -29,6 +30,7 @@ export default function UploadPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [productLink, setProductLink] = useState('')
+  const [category, setCategory] = useState('')
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [success, setSuccess] = useState(false)
@@ -131,6 +133,7 @@ export default function UploadPage() {
       formData.append('title', title.trim())
       if (description.trim()) formData.append('description', description.trim())
       if (productLink.trim()) formData.append('productUrl', productLink.trim())
+      if (category) formData.append('category', category)
 
       // Реальный прогресс через XHR
       const xhr = new XMLHttpRequest()
@@ -170,7 +173,7 @@ export default function UploadPage() {
       setUploading(false)
       setProgress(0)
     }
-  }, [file, title, description, productLink])
+  }, [file, title, description, productLink, category])
 
   const formatFileSize = (bytes: number): string => {
     return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
@@ -346,6 +349,27 @@ export default function UploadPage() {
               placeholder="https://marketplace.ru/product/..."
               disabled={uploading}
             />
+          </div>
+
+          {/* Категория */}
+          <div>
+            <label htmlFor="category" className="block text-sm font-medium text-white/50 mb-2">
+              Категория
+            </label>
+            <select
+              id="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="fade-input w-full"
+              disabled={uploading}
+            >
+              <option value="">Без категории</option>
+              {VIDEO_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Кнопка отправки / Прогресс бар */}

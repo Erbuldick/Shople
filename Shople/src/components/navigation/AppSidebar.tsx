@@ -11,7 +11,7 @@ import {
   getActiveHref,
   getActiveItemsFor,
 } from './nav-items'
-import { ChevronLeftIcon, ChevronRightIcon, LogoutIcon, UploadIcon } from './icons'
+import { ChevronLeftIcon, LogoutIcon, UploadIcon } from './icons'
 
 interface AppSidebarProps {
   user?: { name: string; id: string } | null
@@ -27,14 +27,12 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [mounted, setMounted] = useState(false)
 
-  // Читаем сохранённое состояние после монтирования (иначе рассинхрон с SSR)
   useEffect(() => {
     setMounted(true)
     try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved === '1') setCollapsed(true)
+      if (localStorage.getItem(STORAGE_KEY) === '1') setCollapsed(true)
     } catch {
-      // localStorage может быть недоступен — работаем с дефолтом
+      // localStorage недоступен — остаёмся в развёрнутом виде
     }
   }, [])
 
@@ -50,11 +48,12 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
     })
   }
 
-  // До гидрации рендерим развёрнутую панель — избегаем «прыжка»
   const isCollapsed = mounted && collapsed
 
-  const allItems = isLoggedIn ? [...PUBLIC_ITEMS, ...ACCOUNT_ITEMS] : [...PUBLIC_ITEMS, ...GUEST_ITEMS]
-  // На публичном профиле автора (/profile/<uuid>) кабинетные пункты не подсвечиваем
+  const allItems = isLoggedIn
+    ? [...PUBLIC_ITEMS, ...ACCOUNT_ITEMS]
+    : [...PUBLIC_ITEMS, ...GUEST_ITEMS]
+  // На публичном профиле автора (/profile/<uuid>) кабинет не подсвечиваем
   const activeHref = getActiveHref(pathname, getActiveItemsFor(pathname, allItems))
 
   const displayName = user?.name || 'Гость'
@@ -62,12 +61,12 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
 
   return (
     <aside
-      className={`hidden lg:flex flex-col flex-shrink-0 border-r border-white/5 bg-[var(--background)]/95 backdrop-blur-xl transition-[width] duration-300 ${
+      className={`hidden lg:flex flex-col flex-shrink-0 sticky top-0 h-screen transition-[width] duration-300 ${
         isCollapsed ? 'w-[72px]' : 'w-[248px]'
       }`}
     >
-      {/* Логотип = кнопка сворачивания */}
-      <div className="p-3">
+      {/* Логотип — кнопка сворачивания. Не скроллится. */}
+      <div className="p-3 flex-shrink-0">
         <button
           onClick={toggle}
           className="w-full flex items-center gap-3 rounded-2xl p-2 hover:bg-white/5 transition-colors"
@@ -85,120 +84,124 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
               </span>
             </>
           )}
-          {isCollapsed && (
-            <span className="sr-only">
-              <ChevronRightIcon />
-            </span>
-          )}
         </button>
       </div>
 
-      {/* Основная навигация */}
-      <nav className="flex-1 px-2 space-y-1 overflow-y-auto" aria-label="Основная навигация">
-        {PUBLIC_ITEMS.map((item) => (
-          <NavLink
-            key={item.href}
-            href={item.href}
-            label={item.label}
-            icon={<item.icon />}
-            active={activeHref === item.href}
-            collapsed={isCollapsed}
-          />
-        ))}
+      {/* Всё меню — один скроллируемый поток. Разделение только отступами. */}
+      <nav
+        className={`flex-1 overflow-y-auto pb-4 ${isCollapsed ? 'px-2' : 'px-3'}`}
+        aria-label="Основная навигация"
+      >
+        <div className="space-y-1">
+          {PUBLIC_ITEMS.map((item) => (
+            <NavLink
+              key={item.href}
+              href={item.href}
+              label={item.label}
+              icon={<item.icon />}
+              active={activeHref === item.href}
+              collapsed={isCollapsed}
+            />
+          ))}
+        </div>
 
-        <div className="my-3 border-t border-white/5" />
-
-        {/* Загрузить — акцентная кнопка, одна на приложение */}
+        {/* Отступ вместо разделительной линии */}
         {isLoggedIn && (
-          <Link
-            href={UPLOAD_ITEM.href}
-            className={`flex items-center gap-3 rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors font-medium ${
-              isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
-            }`}
-            aria-label={UPLOAD_ITEM.label}
-            title={isCollapsed ? UPLOAD_ITEM.label : undefined}
-          >
-            <UploadIcon />
-            {!isCollapsed && <span className="text-sm">Загрузить</span>}
-          </Link>
-        )}
-
-        <div className="my-3 border-t border-white/5" />
-
-        {/* Кабинет */}
-        {isLoggedIn &&
-          ACCOUNT_ITEMS.map((item) => (
-            <NavLink
-              key={item.href}
-              href={item.href}
-              label={item.label}
-              icon={<item.icon />}
-              active={activeHref === item.href}
-              collapsed={isCollapsed}
-            />
-          ))}
-
-        {/* Гость */}
-        {!isLoggedIn &&
-          GUEST_ITEMS.map((item) => (
-            <NavLink
-              key={item.href}
-              href={item.href}
-              label={item.label}
-              icon={<item.icon />}
-              active={activeHref === item.href}
-              collapsed={isCollapsed}
-            />
-          ))}
-      </nav>
-
-      {/* Пользователь */}
-      <div className="p-2 border-t border-white/5">
-        {isLoggedIn ? (
-          <>
-            <div
-              className={`flex items-center gap-3 bg-[#222] rounded-2xl ${
-                isCollapsed ? 'justify-center p-2' : 'p-3'
+          <div className="mt-4 space-y-1">
+            <Link
+              href={UPLOAD_ITEM.href}
+              className={`flex items-center gap-3 rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors font-medium ${
+                isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
               }`}
+              aria-label={UPLOAD_ITEM.label}
+              title={isCollapsed ? UPLOAD_ITEM.label : undefined}
             >
-              <span className="w-8 h-8 flex-shrink-0 rounded-full bg-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] text-sm font-bold">
-                {displayName[0]?.toUpperCase() || 'U'}
-              </span>
-              {!isCollapsed && (
-                <span className="min-w-0">
-                  <span className="block text-sm text-white font-medium truncate">{displayName}</span>
-                  <span className="block text-xs text-white/40 truncate">@{handle}</span>
-                </span>
-              )}
-            </div>
-
-            {onLogout && (
-              <button
-                onClick={onLogout}
-                className={`mt-1 w-full flex items-center gap-3 rounded-xl text-white/40 hover:bg-red-500/10 hover:text-red-400 transition-colors ${
-                  isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
-                }`}
-                aria-label="Выйти"
-                title={isCollapsed ? 'Выйти' : undefined}
-              >
-                <LogoutIcon />
-                {!isCollapsed && <span className="text-sm font-medium">Выйти</span>}
-              </button>
-            )}
-          </>
-        ) : (
-          <Link
-            href="/login"
-            className={`flex items-center gap-3 rounded-xl bg-[#222] text-white/70 hover:text-white hover:bg-white/5 transition-colors ${
-              isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
-            }`}
-            aria-label="Войти"
-            title={isCollapsed ? 'Войти' : undefined}
-          >
-            {!isCollapsed && <span className="text-sm font-medium">Войти в аккаунт</span>}
-          </Link>
+              <UploadIcon />
+              {!isCollapsed && <span className="text-sm">Загрузить</span>}
+            </Link>
+          </div>
         )}
-      </div>
+
+        {isLoggedIn && (
+          <div className="mt-4 space-y-1">
+            {ACCOUNT_ITEMS.map((item) => (
+              <NavLink
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={<item.icon />}
+                active={activeHref === item.href}
+                collapsed={isCollapsed}
+              />
+            ))}
+          </div>
+        )}
+
+        {!isLoggedIn && (
+          <div className="mt-4 space-y-1">
+            {GUEST_ITEMS.map((item) => (
+              <NavLink
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={<item.icon />}
+                active={activeHref === item.href}
+                collapsed={isCollapsed}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Карточка пользователя + выход — внизу списка, в потоке */}
+        <div className="mt-6">
+          {isLoggedIn ? (
+            <>
+              <div
+                className={`flex items-center gap-3 bg-[#222] rounded-2xl ${
+                  isCollapsed ? 'justify-center p-2' : 'p-3'
+                }`}
+              >
+                <span className="w-8 h-8 flex-shrink-0 rounded-full bg-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] text-sm font-bold">
+                  {displayName[0]?.toUpperCase() || 'U'}
+                </span>
+                {!isCollapsed && (
+                  <span className="min-w-0">
+                    <span className="block text-sm text-white font-medium truncate">
+                      {displayName}
+                    </span>
+                    <span className="block text-xs text-white/40 truncate">@{handle}</span>
+                  </span>
+                )}
+              </div>
+
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  className={`mt-1 w-full flex items-center gap-3 rounded-xl text-white/40 hover:bg-red-500/10 hover:text-red-400 transition-colors ${
+                    isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+                  }`}
+                  aria-label="Выйти"
+                  title={isCollapsed ? 'Выйти' : undefined}
+                >
+                  <LogoutIcon />
+                  {!isCollapsed && <span className="text-sm font-medium">Выйти</span>}
+                </button>
+              )}
+            </>
+          ) : (
+            <Link
+              href="/login"
+              className={`flex items-center gap-3 rounded-xl bg-[#222] text-white/70 hover:text-white hover:bg-white/5 transition-colors ${
+                isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+              }`}
+              aria-label="Войти"
+              title={isCollapsed ? 'Войти' : undefined}
+            >
+              {!isCollapsed && <span className="text-sm font-medium">Войти в аккаунт</span>}
+            </Link>
+          )}
+        </div>
+      </nav>
     </aside>
   )
 }
@@ -221,11 +224,7 @@ function NavLink({
       href={href}
       className={`relative flex items-center gap-3 rounded-xl transition-colors ${
         collapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
-      } ${
-        active
-          ? 'bg-white/10 text-white'
-          : 'text-white/60 hover:bg-white/5 hover:text-white'
-      }`}
+      } ${active ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'}`}
       aria-current={active ? 'page' : undefined}
       aria-label={label}
       title={collapsed ? label : undefined}

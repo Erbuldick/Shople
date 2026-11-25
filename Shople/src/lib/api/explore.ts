@@ -1,0 +1,99 @@
+import { createClient } from '@/lib/supabase/server'
+import { VIDEO_CATEGORIES, type VideoCategory } from '@/lib/categories'
+
+export interface ExploreVideo {
+  id: string
+  title: string
+  authorId: string | null
+  authorName: string | null
+  category: string | null
+  thumbnailUrl: string | null
+  hlsUrl: string | null
+  viewCount: number
+}
+
+export interface ExploreProduct {
+  id: string
+  title: string
+  price: string | null
+  imageUrl: string | null
+  deeplink: string | null
+}
+
+export interface ExploreData {
+  videos: ExploreVideo[]
+  products: ExploreProduct[]
+  categories: VideoCategory[]
+}
+
+const EMPTY: ExploreData = { videos: [], products: [], categories: [] }
+
+/** Published-видео + привязанные товары + категории, реально присутствующие в данных. */
+export async function fetchExploreData(): Promise<ExploreData> {
+  const supabase = await createClient()
+  if (!supabase) return EMPTY
+
+  const { data, error } = await supabase
+    .from('videos')
+    .select(`
+      id,
+      title,
+      category,
+      thumbnail_url,
+      hls_url,
+      view_count,
+      creator_id,
+      profiles (display_name),
+      video_products (
+        products (id, title, price, image_url, deeplink)
+      )
+    `)
+    .eq('status', 'published')
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    console.error('fetchExploreData error:', error.message)
+    return EMPTY
+  }
+
+  const videos: ExploreVideo[] = []
+  const productMap = new Map<string, ExploreProduct>()
+  const usedCategories = new Set<string>()
+
+  for (const row of (data || []) as any[]) {
+    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+
+    videos.push({
+      id: row.id,
+      title: row.title,
+      authorId: row.creator_id ?? null,
+      authorName: profile?.display_name ?? null,
+      category: row.category ?? null,
+      thumbnailUrl: row.thumbnail_url ?? null,
+      hlsUrl: row.hls_url ?? null,
+      viewCount: Number(row.view_count ?? 0),
+    })
+
+    if (row.category) usedCategories.add(row.category)
+
+    for (const link of row.video_products || []) {
+      const p = link?.products
+      if (p && !productMap.has(p.id)) {
+        productMap.set(p.id, {
+          id: p.id,
+          title: p.title,
+          price: p.price != null ? `${p.price} ₽` : null,
+          imageUrl: p.image_url ?? null,
+          deeplink: p.deeplink ?? null,
+        })
+      }
+    }
+  }
+
+  return {
+    videos,
+    products: Array.from(productMap.values()),
+    // Показываем только категории с реальными видео
+    categories: VIDEO_CATEGORIES.filter((c) => usedCategories.has(c.id)),
+  }
+}

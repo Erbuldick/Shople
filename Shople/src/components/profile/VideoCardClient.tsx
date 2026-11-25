@@ -1,119 +1,222 @@
 'use client'
 
-interface Video {
-  id: string;
-  title: string;
-  status: "published" | "draft" | "processing" | "rejected";
-  createdAt: string;
-  updatedAt: string;
-}
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import VideoPreviewModal from './VideoPreviewModal'
+import VideoEditModal from './VideoEditModal'
+import { categoryLabel } from '@/lib/categories'
+import type { MyVideo } from '@/lib/api/creator'
 
 const statusConfig = {
   published: {
-    label: "Опубликовано",
-    bg: "rgba(16, 185, 129, 0.15)",
-    text: "text-emerald-400",
-    dot: "bg-emerald-400",
+    label: 'Опубликовано',
+    cls: 'bg-emerald-500/15 text-emerald-400',
+    dot: 'bg-emerald-400',
   },
   draft: {
-    label: "Черновик",
-    bg: "rgba(245, 158, 11, 0.15)",
-    text: "text-amber-400",
-    dot: "bg-amber-400",
+    label: 'Черновик',
+    cls: 'bg-amber-500/15 text-amber-400',
+    dot: 'bg-amber-400',
   },
   processing: {
-    label: "Обработка",
-    bg: "rgba(59, 130, 246, 0.15)",
-    text: "text-blue-400",
-    dot: "bg-blue-400",
+    label: 'Обработка',
+    cls: 'bg-blue-500/15 text-blue-400',
+    dot: 'bg-blue-400',
   },
   rejected: {
-    label: "Отклонено",
-    bg: "rgba(239, 68, 68, 0.15)",
-    text: "text-red-400",
-    dot: "bg-red-400",
+    label: 'Отклонено',
+    cls: 'bg-red-500/15 text-red-400',
+    dot: 'bg-red-400',
   },
-};
+} as const
 
-export default function VideoCardClient({ video }: { video: Video }) {
-  const cfg = statusConfig[video.status];
+export default function VideoCardClient({ video }: { video: MyVideo }) {
+  const router = useRouter()
+  const cfg = statusConfig[video.status] ?? statusConfig.draft
+
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const handlePublish = async () => {
+    setBusy(true)
+    setError(null)
     try {
-      const res = await fetch(`/api/videos/${video.id}/publish`, {
-        method: 'POST',
-      })
-      if (res.ok) {
-        window.location.reload()
+      const res = await fetch(`/api/videos/${video.id}/publish`, { method: 'POST' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error || 'Не удалось опубликовать')
+        return
       }
-    } catch (err) {
-      console.error('Publish failed:', err)
+      router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка сети')
+    } finally {
+      setBusy(false)
     }
   }
 
+  const handleDelete = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/videos/${video.id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error || 'Не удалось удалить')
+        return
+      }
+      setConfirmDelete(false)
+      router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка сети')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const category = categoryLabel(video.category)
+
   return (
-    <div className="fade-card overflow-hidden group cursor-pointer">
-      {/* Thumbnail placeholder */}
-      <div className="aspect-video bg-[var(--surface-overlay)] flex items-center justify-center relative">
-        <svg
-          className="w-12 h-12 text-white/12 group-hover:text-white/25 transition-colors duration-300"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
+    <>
+      <div className="fade-card overflow-hidden group">
+        {/* Превью 9/16 */}
+        <button
+          onClick={() => setPreviewOpen(true)}
+          className="relative block w-full bg-[var(--surface-overlay)]"
+          style={{ aspectRatio: '9 / 16' }}
+          aria-label={`Смотреть «${video.title}»`}
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1}
-            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-          />
-        </svg>
+          {video.thumbnail_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={video.thumbnail_url}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[var(--accent)]/15 to-purple-500/15">
+              <span className="text-4xl font-bold text-white/20">
+                {video.title[0]?.toUpperCase() ?? '🎬'}
+              </span>
+            </span>
+          )}
 
-        <span
-          className={`absolute top-3 right-3 text-xs font-medium px-3 py-1 rounded-full flex items-center gap-1.5 ${cfg.bg} ${cfg.text}`}
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-          {cfg.label}
-        </span>
-      </div>
-
-      {/* Info */}
-      <div className="p-4">
-        <h3 className="text-white/85 font-medium text-sm truncate mb-3">
-          {video.title}
-        </h3>
-
-        <div className="flex items-center justify-between">
-          <span className="text-white/30 text-xs">
-            {new Intl.DateTimeFormat("ru-RU", {
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            }).format(new Date(video.updatedAt))}
+          {/* Статус */}
+          <span
+            className={`absolute top-2 left-2 text-[11px] font-medium px-2.5 py-1 rounded-full flex items-center gap-1.5 backdrop-blur-sm ${cfg.cls}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+            {cfg.label}
           </span>
 
-          <div className="flex items-center gap-2">
-            {video.status === 'draft' && (
-              <button
-                onClick={handlePublish}
-                className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors duration-200 px-2 py-1 rounded-lg hover:bg-emerald-500/10"
-              >
-                ✅ Опубликовать
-              </button>
+          {/* Просмотры */}
+          <span className="absolute bottom-2 right-2 text-[11px] text-white/80 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-full">
+            {video.view_count.toLocaleString('ru-RU')} 👁
+          </span>
+
+          {/* Hover-подсказка */}
+          <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+            <span className="w-12 h-12 rounded-full bg-white/15 backdrop-blur-sm flex items-center justify-center text-white">
+              ▶
+            </span>
+          </span>
+        </button>
+
+        {/* Инфо и действия */}
+        <div className="p-3">
+          <h3 className="text-white/90 font-medium text-sm line-clamp-2 mb-1">
+            {video.title}
+          </h3>
+
+          <div className="flex items-center gap-2 text-[11px] text-white/30 mb-3">
+            <span>
+              {new Intl.DateTimeFormat('ru-RU', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              }).format(new Date(video.created_at))}
+            </span>
+            {category && (
+              <>
+                <span>·</span>
+                <span>{category}</span>
+              </>
             )}
-            <button
-              className="text-xs text-white/40 hover:text-[var(--accent)] transition-colors duration-200 px-2 py-1 rounded-lg hover:bg-white/5"
-            >
-              ✏️ Редактировать
-            </button>
-            <button
-              className="text-xs text-white/40 hover:text-red-400 transition-colors duration-200 px-2 py-1 rounded-lg hover:bg-red-500/10"
-            >
-              🗑️ Удалить
-            </button>
           </div>
+
+          {error && (
+            <p className="mb-2 text-[11px] text-red-400 bg-red-500/10 rounded-lg p-2">{error}</p>
+          )}
+
+          {confirmDelete ? (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-white/50 flex-1">Удалить видео?</span>
+              <button
+                onClick={handleDelete}
+                disabled={busy}
+                className="text-[11px] px-2 py-1 rounded-lg bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors disabled:opacity-50"
+              >
+                Да
+              </button>
+              <button
+                onClick={() => setConfirmDelete(false)}
+                disabled={busy}
+                className="text-[11px] px-2 py-1 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
+              >
+                Нет
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              {video.status === 'draft' && (
+                <button
+                  onClick={handlePublish}
+                  disabled={busy}
+                  className="text-[11px] px-2 py-1 rounded-lg text-emerald-400 hover:bg-emerald-500/10 transition-colors disabled:opacity-50"
+                >
+                  Опубликовать
+                </button>
+              )}
+              <button
+                onClick={() => setEditOpen(true)}
+                disabled={busy}
+                className="text-[11px] px-2 py-1 rounded-lg text-white/40 hover:text-[var(--accent)] hover:bg-white/5 transition-colors disabled:opacity-50"
+              >
+                Редактировать
+              </button>
+              <button
+                onClick={() => setConfirmDelete(true)}
+                disabled={busy}
+                className="text-[11px] px-2 py-1 rounded-lg text-white/40 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50 ml-auto"
+              >
+                Удалить
+              </button>
+            </div>
+          )}
         </div>
       </div>
-    </div>
-  );
+
+      <VideoPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={video.title}
+        hlsUrl={video.hls_url}
+        statusLabel={cfg.label}
+        viewCount={video.view_count}
+      />
+
+      <VideoEditModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        videoId={video.id}
+        initialTitle={video.title}
+        initialDescription={video.description}
+        initialCategory={video.category}
+        onSaved={() => router.refresh()}
+      />
+    </>
+  )
 }

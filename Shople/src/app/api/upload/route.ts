@@ -6,6 +6,7 @@ import {
   isKnownMarketplace,
   type Marketplace,
 } from '@/lib/marketplace'
+import { isKnownCategory } from '@/lib/categories'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest) {
     const description = (formData.get('description') as string | null)?.trim() || null
     const productUrl = (formData.get('productUrl') as string | null)?.trim() || null
     const marketplaceRaw = (formData.get('marketplace') as string | null)?.trim() || null
+    const categoryRaw = (formData.get('category') as string | null)?.trim() || null
+    const category = categoryRaw && isKnownCategory(categoryRaw) ? categoryRaw : null
 
     // --- Валидация входа ---
     if (!file || !title) {
@@ -122,10 +125,11 @@ export async function POST(req: NextRequest) {
         creator_id: user.id,
         title,
         description,
+        category,
         hls_url: urlData.publicUrl,
         status: 'published',
       })
-      .select('id, title, status, hls_url')
+      .select('id, title, status, hls_url, category')
       .single()
 
     if (videoError || !videoRow) {
