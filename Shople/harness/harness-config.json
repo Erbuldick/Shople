@@ -1,91 +1,21 @@
 {
   "testFramework": "vitest",
-  "e2eFramework": "playwright",
+  "runders": "npm test",
   "coverage": {
-    "threshold": 80,
-    "include": ["src/**/*.{ts,tsx}"],
-    "exclude": ["src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}"]
+    "threshold": null,
+    "note": "Порог покрытия не задан: компоненты покрыты ключевыми сценариями, а не построчно. E2E (Playwright) отложен — см. спек 0005."
   },
-  "modules": {
-    "00-project-setup": {
-      "unit": ["harness/tests/test_00_project_setup.ts"],
-      "e2e": [],
-      "status": "pending"
-    },
-    "01-supabase-schema": {
-      "unit": ["harness/tests/test_01_schema.ts"],
-      "e2e": [],
-      "status": "pending"
-    },
-    "02-supabase-auth": {
-      "unit": ["harness/tests/test_02_auth.ts"],
-      "e2e": ["harness/tests/e2e/auth.spec.ts"],
-      "status": "pending"
-    },
-    "03-public-feed": {
-      "unit": ["harness/tests/test_03_feed.ts"],
-      "e2e": ["harness/tests/e2e/feed.spec.ts"],
-      "status": "pending"
-    },
-    "04-hls-player": {
-      "unit": ["harness/tests/test_04_player.ts"],
-      "e2e": ["harness/tests/e2e/player.spec.ts"],
-      "status": "pending"
-    },
-    "05-product-card": {
-      "unit": ["harness/tests/test_05_product_card.ts"],
-      "e2e": ["harness/tests/e2e/product.spec.ts"],
-      "status": "pending"
-    },
-    "06-social-features": {
-      "unit": ["harness/tests/test_06_social.ts"],
-      "e2e": ["harness/tests/e2e/social.spec.ts"],
-      "status": "pending"
-    },
-    "07-erid-pure-screen": {
-      "unit": ["harness/tests/test_07_erid.ts"],
-      "e2e": ["harness/tests/e2e/erid.spec.ts"],
-      "status": "pending"
-    },
-    "08-creator-dashboard": {
-      "unit": ["harness/tests/test_08_dashboard.ts"],
-      "e2e": ["harness/tests/e2e/dashboard.spec.ts"],
-      "status": "pending"
-    },
-    "09-creator-library": {
-      "unit": ["harness/tests/test_09_library.ts"],
-      "e2e": ["harness/tests/e2e/library.spec.ts"],
-      "status": "pending"
-    },
-    "10-video-upload": {
-      "unit": ["harness/tests/test_10_upload.ts"],
-      "e2e": ["harness/tests/e2e/upload.spec.ts"],
-      "status": "pending"
-    },
-    "11-render-proxy": {
-      "unit": ["harness/tests/test_11_proxy.ts"],
-      "e2e": [],
-      "status": "pending"
-    },
-    "12-analytics": {
-      "unit": ["harness/tests/test_12_analytics.ts"],
-      "e2e": [],
-      "status": "pending"
-    },
-    "13-author-profiles": {
-      "unit": ["harness/tests/test_13_profiles.ts"],
-      "e2e": ["harness/tests/e2e/profiles.spec.ts"],
-      "status": "pending"
-    },
-    "14-mobzio-deeplinks": {
-      "unit": ["harness/tests/test_14_mobzio.ts"],
-      "e2e": ["harness/tests/e2e/deeplinks.spec.ts"],
-      "status": "pending"
-    },
-    "15-polish-deploy": {
-      "unit": [],
-      "e2e": ["harness/tests/e2e/polish.spec.ts"],
-      "status": "pending"
+  "suites": {
+    "unit:marketplace": "src/lib/marketplace.test.ts",
+    "unit:social-actions": "src/components/social/SocialActions.test.tsx",
+    "unit:public-feed": "src/components/player/PublicFeed.test.tsx",
+    "unit:erid-banner": "src/components/ui/EridBanner.test.tsx"
+  },
+  "planned": {
+    "e2e": {
+      "framework": "playwright",
+      "status": "not-started",
+      "blockedBy": "требует скачивания браузеров и стабильного тестового окружения"
     }
   }
 }

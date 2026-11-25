@@ -1,43 +1,55 @@
 # Workflow Details
 
-## Фаза 1: Подготовка (модуль 0)
-1. Создать Next.js проект с TypeScript + Tailwind
-2. Настроить тёмную тему по умолчанию
-3. Подключить Supabase клиент (@supabase/ssr)
-4. Проверить: `npm install`, `next dev` запускается
+> **Актуализировано 25.11.2026.** Процесс разработки описан в `docs/process/AI-DLC-SDD.md`.
+> Этот файл — краткая шпаргалка по фазам и проверкам. Порядок работ — по спекам в `docs/specs/`.
 
-## Фаза 2: Бэкенд-фундамент (модули 1–2)
-1. Создать Supabase schema (5 таблиц + RLS)
-2. Настроить Auth через Supabase
-3. Проверить: миграции применяются, auth работает
+## Фазы (фактическое состояние)
 
-## Фаза 3: Публичная лента (модули 3–7)
-1. react-vertical-feed → hls.js → product card → social → erid
-2. Каждый модуль — отдельная страница/компонент
-3. Проверить: лента показывает видео с товарами
+1. **Точка старта (нулевой цикл)** — ✅ закрыта: git, каноническая схема (`migrations/002`), `video_saves` (`003`), RLS для `videos` (`004`), auth, разведение кабинетов.
+2. **Спек 0001 — лента end-to-end** — ✅ done.
+3. **Спек 0002 — загрузка видео** — ✅ done.
+4. **Спек 0003 — VdoHide HLS** — ⏸ ждёт API-ключ.
+5. **Спек 0004 — комментарии** — ✅ реализован.
+6. **Спек 0005 — тесты и стабилизация** — ✅ реализован (Vitest, 29 тестов).
 
-## Фаза 4: Creator Studio (модули 8–13)
-1. Dashboard → Library → Upload → Proxy → Analytics → Profiles
-2. Auth-защищённые маршруты
-3. Проверить: автор может загрузить видео и увидеть статистику
+## Схема БД (актуально)
 
-## Фаза 5: Интеграции и полировка (модули 14–15)
-1. Mobzio диплинки + деплой на Vercel + Render
-2. Адаптив, accessibility, E2E-тесты
+7 таблиц: `profiles`, `videos`, `products`, `video_products`, `video_events`, `video_likes`, `comments` + `video_saves`.
 
-## Правила проверки
-- `tsc --noEmit` — без ошибок
-- `next build` — собирается
-- `npm test` — unit-тесты прошли
-- `npm run test:e2e` — E2E прошли (для крупных модулей)
+Enum-типы: `video_status` (draft, processing, published, rejected), `marketplace` (wb, ozon, yandex, kaspi), `event_type` (6 значений).
 
-## Фиксированные зависимости
-| Зависимость | Версия | Назначение |
-|------------|--------|-----------|
-| next | ^15.x | Фреймворк |
-| @supabase/ssr | ^0.5.x | Auth + B |
-| @supabase/supabase-js | ^2.x | B |
-| hls.js | ^1.x | HLS-п |
-| react-vertical-feed | latest | Лен |
-| react-dropzone | ^14.x | Заг |
-| tailwindcss | ^3.x | Ст |
+Миграции: `supabase/migrations/001…004`. Применяются вручную через Supabase SQL Editor (secret-ключ в env не хранится).
+
+## Правила проверки (Definition of Done)
+
+Перед коммитом обязательно:
+
+```bash
+npx tsc --noEmit      # типы
+npm test              # unit-тесты (Vitest)
+npm run build         # сборка
+```
+
+E2E (Playwright) — запланированы, но пока не подключены (спек 0005, раздел Won't-have).
+
+## Фактический стек
+
+| Слой | Технология |
+|---|---|
+| Фронтенд | Next.js 15 (App Router) + React 19 + TypeScript |
+| Стили | Tailwind CSS 3, тёмная тема |
+| Лента | кастомная (snap-scroll + IntersectionObserver), без `react-vertical-feed` |
+| Плеер | hls.js (HLS) + нативный `<video>` (MP4) |
+| Загрузка | Supabase Storage, bucket `Videos`, лимит 100 МБ |
+| БД/Auth | Supabase (Postgres + RLS + Auth через `@supabase/ssr`) |
+| Тесты | Vitest + Testing Library (jsdom) |
+| Прокси | Express на Render — **не задеплоен**, сохранён как референс для VdoHide |
+| Деплой | Vercel (фронт), Render (прокси) — не настроен |
+
+## Лента: где что
+
+- `src/lib/api/videos.ts` — `fetchFeedVideos({ sort: 'recent' | 'trending' })`, единый источник данных ленты.
+- `src/lib/api/social.ts` — `likeVideo`, `saveVideo` (браузерный клиент, RLS).
+- `src/lib/api/comments.ts` — `fetchComments`, `postComment`, `deleteComment`.
+- `src/lib/marketplace.ts` — `detectMarketplace`, `extractProductId` (чистые функции, покрыты тестами).
+- `src/components/player/` — `PublicFeed` → `PublicFeedContent` → `FeedItem` → `HlsPlayer`.

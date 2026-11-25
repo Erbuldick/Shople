@@ -1,29 +1,12 @@
 {
-  "mcpServers": {
-    "supabase": {
-      "command": "npx",
-      "args": ["-y", "@supabase/mcp"],
-      "env": {
-        "SUPABASE_URL": "${NEXT_PUBLIC_SUPABASE_URL}",
-        "SUPABASE_ANON_KEY": "${NEXT_PUBLIC_SUPABASE_ANON_KEY}"
-      },
-      "description": "MCP для управления Supabase БД, миграциями и RLS"
-    },
-    "vdohide": {
-      "command": "node",
-      "args": ["./mcp/vdohide-server.js"],
-      "env": {
-        "VDOHIDE_API_KEY": "${VDOHIDE_API_KEY}"
-      },
-      "description": "MCP для взаимодействия с VdoHide API (загрузка видео, HLS-потоки)"
-    },
-    "mobzio": {
-      "command": "node",
-      "args": ["./mcp/mobzio-server.js"],
-      "env": {
-        "MOBZIO_API_KEY": "${MOBZIO_API_KEY}"
-      },
-      "description": "MCP для генерации диплинков Mobzio и атрибуции"
+  "mcpServers": {},
+  "_notes": {
+    "status": "planned",
+    "reason": "Серверы vdohide-server.js и mobzio-server.js ещё не реализованы. Конфиг оставлен пустым, чтобы не ссылаться на несуществующие файлы.",
+    "planned": {
+      "supabase": "Официальный Supabase MCP — подключить при необходимости (@supabase/mcp).",
+      "vdohide": "Собственный MCP-сервер после получения API-ключа VdoHide (спек 0003).",
+      "mobzio": "Собственный MCP-сервер после получения API-ключа Mobzio."
     }
   }
 }

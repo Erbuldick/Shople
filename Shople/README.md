@@ -156,9 +156,31 @@ npm run build        # Production build
 npm run start        # Start production server
 npm run lint         # ESLint
 npm run type-check   # TypeScript check
+npm test             # Unit tests (Vitest)
+npm run test:watch   # Unit tests in watch mode
 ```
 
-## 📱 Roadmap
+## 📊 Database Schema
+
+```sql
+profiles              -- Публичные профили авторов
+videos                -- Видео: hls_url, статус, erid, view_count
+products              -- Товары маркетплейсов (enum marketplace)
+video_products        -- Связь видео ↔ товар (m2m)
+video_events          -- Write-only аналитика
+video_likes           -- Лайки
+video_saves           -- Сохранения в закладки
+comments              -- Комментарии
+```
+
+Миграции лежат в `supabase/migrations/` (001–004) и применяются вручную в Supabase → SQL Editor.
+
+## 📚 Документация процесса
+
+- `docs/process/AI-DLC-SDD.md` — устав процесса (фазы, гейты, роли).
+- `docs/process/status.md` — текущее состояние и следующий шаг.
+- `docs/specs/` — спеки (0001 лента, 0002 загрузка, 0003 VdoHide, 0004 комментарии, 0005 тесты).
+- `docs/decisions/` — ADR с принятыми решениями.
 
 - [x] Basic video feed
 - [x] Creator Studio

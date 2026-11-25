@@ -1,21 +1,10 @@
-// Harness — тестовый entry point для Shople
-// Запуск: npm test
+// Harness — точка входа для тестов Shople.
+// Фактические тесты лежат рядом с кодом: src/**/*.test.ts(x)
+// Запуск: npm test        (однократно)
+//         npm run test:watch (в режиме наблюдения)
+//
+// См. harness/harness-config.json — карту наборов тестов.
+// Этот файл оставлен как документация точки входа и в прогон не включается
+// (исключён в vitest.config.ts).
 
-// @ts-ignore - vitest будет добавлен позже
-import { describe } from 'vitest'
-
-describe('Shople Harness', () => {
-  describe('Module 0: Project Setup', () => {
-    // Тесты из harness/tests/test_00_project_setup.ts
-  })
-
-  describe('Module 1: Supabase Schema', () => {
-    // Тесты из harness/tests/test_01_schema.ts
-  })
-
-  describe('Module 2: Supabase Auth', () => {
-    // Тесты из harness/tests/test_02_auth.ts
-  })
-
-  // ... все модули последовательно
-})
+export const HARNESS_ENTRY = 'npm test'

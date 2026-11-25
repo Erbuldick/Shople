@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import {
+  detectMarketplace,
+  extractProductId,
+  isKnownMarketplace,
+  type Marketplace,
+} from '@/lib/marketplace'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -15,52 +21,6 @@ const ALLOWED_MIME = [
   'video/avi',
   'video/x-msvideo',
 ]
-
-type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
-
-// Определяем маркетплейс по ссылке — только значения из enum БД
-function detectMarketplace(url: string): Marketplace {
-  const u = url.toLowerCase()
-  if (u.includes('wildberries') || u.includes('wb.ru')) return 'wb'
-  if (u.includes('ozon')) return 'ozon'
-  if (u.includes('market.yandex') || u.includes('market.ru')) return 'yandex'
-  if (u.includes('kaspi')) return 'kaspi'
-  return 'wb'
-}
-
-// Достаём product_id из ссылки маркетплейса
-function extractProductId(url: string, marketplace: Marketplace): string {
-  const parts = url.split(/[?#]/)[0].split('/').filter(Boolean)
-
-  if (marketplace === 'wb') {
-    // /catalog/12345678/detail.aspx
-    const i = parts.indexOf('catalog')
-    if (i !== -1 && parts[i + 1]) return parts[i + 1]
-  }
-
-  if (marketplace === 'ozon') {
-    // /product/название-12345678/
-    const i = parts.indexOf('product')
-    if (i !== -1 && parts[i + 1]) {
-      const m = parts[i + 1].match(/(\d{5,})/)
-      if (m) return m[1]
-      return parts[i + 1]
-    }
-  }
-
-  if (marketplace === 'yandex') {
-    // /product--12345678 или /product/12345678
-    const m = url.match(/(\d{5,})/)
-    if (m) return m[1]
-  }
-
-  if (marketplace === 'kaspi') {
-    const i = parts.indexOf('p')
-    if (i !== -1 && parts[i + 1]) return parts[i + 1]
-  }
-
-  return parts[parts.length - 1] || String(Date.now())
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -252,8 +212,4 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     )
   }
-}
-
-function isKnownMarketplace(value: string | null): boolean {
-  return value === 'wb' || value === 'ozon' || value === 'yandex' || value === 'kaspi'
 }
