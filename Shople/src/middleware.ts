@@ -12,7 +12,9 @@ export async function middleware(request: NextRequest) {
     || pathname.startsWith('/_next')
     || pathname.startsWith('/api')
     || pathname.startsWith('/debug-env')
+    || pathname.startsWith('/video')   // публичная страница видео — доступна всем
     || pathname === '/favicon.ico'
+    || pathname === '/og-default.png'
 
   if (isPublic) {
     return NextResponse.next()

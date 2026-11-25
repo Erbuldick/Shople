@@ -12,6 +12,8 @@ interface SocialActionsProps {
   onLike?: (videoId: string, liked: boolean) => void
   onSave?: (videoId: string, saved: boolean) => void
   onShare?: (videoId: string) => void
+  /** vertical (по умолчанию, для ленты) или horizontal (для страницы видео) */
+  orientation?: 'vertical' | 'horizontal'
 }
 
 export default function SocialActions({
@@ -24,6 +26,7 @@ export default function SocialActions({
   onLike,
   onSave,
   onShare,
+  orientation = 'vertical',
 }: SocialActionsProps) {
   const [liked, setLiked] = useState(isLiked)
   const [saved, setSaved] = useState(isSaved)
@@ -106,8 +109,14 @@ export default function SocialActions({
     </button>
   )
 
+  const isHorizontal = orientation === 'horizontal'
+  const containerCls = isHorizontal
+    ? 'flex flex-row items-center gap-3'
+    : 'flex flex-col items-center gap-6'
+  const dividerCls = isHorizontal ? 'w-px h-10 bg-white/20' : 'w-10 h-px bg-white/20'
+
   return (
-    <div className="flex flex-col items-center gap-6">
+    <div className={containerCls}>
       {/* Like */}
       <ActionButton
         active={liked}
@@ -131,7 +140,7 @@ export default function SocialActions({
       </ActionButton>
 
       {/* Divider */}
-      <div className="w-10 h-px bg-white/20" />
+      <div className={dividerCls} />
 
       {/* Comment */}
       <ActionButton
@@ -178,7 +187,7 @@ export default function SocialActions({
       </ActionButton>
 
       {/* Divider */}
-      <div className="w-10 h-px bg-white/20" />
+      <div className={dividerCls} />
 
       {/* Share */}
       <ActionButton

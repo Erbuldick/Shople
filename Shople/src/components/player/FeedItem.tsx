@@ -100,7 +100,7 @@ export default function FeedItem(props: FeedItemProps) {
         navigator
           .share({
             title,
-            url: `${window.location.origin}/?video=${id}`,
+            url: `${window.location.origin}/video/${id}`,
           })
           .catch(() => {})
       }
