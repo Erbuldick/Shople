@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { createHash } from 'node:crypto'
 import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
@@ -27,6 +28,10 @@ export async function GET() {
     keyPrefix: key ? key.slice(0, 14) : null,
     keySuffix: key ? key.slice(-8) : null,
     keyHasSpaces: key ? /\s/.test(key) : null,
+    // SHA-256 (первые 16 hex) — позволяет сверить ключ побайтово, не раскрывая его
+    keyHash: key ? createHash('sha256').update(key).digest('hex').slice(0, 16) : null,
+    // Какие байты встречаются: если есть что-то кроме ASCII — увидим
+    keyNonAscii: key ? /[^\x20-\x7E]/.test(key) : null,
     nodeEnv: process.env.NODE_ENV,
   }
 
