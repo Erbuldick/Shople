@@ -25,6 +25,8 @@ export async function GET() {
     })(),
     keyLen: key?.length ?? 0,
     keyPrefix: key ? key.slice(0, 14) : null,
+    keySuffix: key ? key.slice(-8) : null,
+    keyHasSpaces: key ? /\s/.test(key) : null,
     nodeEnv: process.env.NODE_ENV,
   }
 
