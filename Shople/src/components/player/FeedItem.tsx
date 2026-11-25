@@ -5,10 +5,11 @@ import SocialActions from '@/components/social/SocialActions'
 import ProductCard from '@/components/product/ProductCard'
 import { trackEvent } from '@/lib/analytics'
 import { likeVideo, saveVideo } from '@/lib/api/social'
+import { fetchComments, postComment, deleteComment, getUserProfile } from '@/lib/api/comments'
 import Image from 'next/image'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { createBrowserClient } from '@/lib/supabase/client'
-import type { FeedItemData } from '@/types'
+import type { FeedItemData, Comment } from '@/types'
 
 interface FeedItemProps extends FeedItemData {
   isActive: boolean
@@ -48,6 +49,13 @@ export default function FeedItem(props: FeedItemProps) {
   const [saveCount, setSaveCount] = useState(initialSaves)
   const [liked, setLiked] = useState(initialLiked)
   const [saved, setSaved] = useState(initialSaved)
+
+  // Комментарии
+  const [comments, setComments] = useState<Comment[]>([])
+  const [commentText, setCommentText] = useState('')
+  const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [ownUserId, setOwnUserId] = useState<string | null>(null)
+  const [commentCountState, setCommentCountState] = useState(initialComments)
 
   const handleLike = useCallback(async (id: string) => {
     const supabase = createBrowserClient()
@@ -100,6 +108,52 @@ export default function FeedItem(props: FeedItemProps) {
     [title]
   )
 
+  const loadComments = useCallback(async () => {
+    if (commentsLoaded) return
+    setCommentsLoaded(true)
+    const result = await fetchComments(videoId)
+    setComments(result)
+    setCommentCountState(result.length)
+
+    const profile = await getUserProfile()
+    if (profile) setOwnUserId(profile.id)
+  }, [videoId, commentsLoaded])
+
+  const handlePostComment = useCallback(async () => {
+    const text = commentText.trim()
+    if (!text) return
+
+    // Проверка авторизации
+    const supabase = createBrowserClient()
+    const { data: { user } } = (await supabase?.auth.getUser()) || { data: { user: null } }
+    if (!user) {
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
+      return
+    }
+
+    const result = await postComment(videoId, text)
+    if (result) {
+      setComments([...comments, result])
+      setCommentCountState(comments.length + 1)
+      setCommentText('')
+    }
+  }, [videoId, commentText, comments])
+
+  const handleDeleteComment = useCallback(async (commentId: string) => {
+    const ok = await deleteComment(commentId)
+    if (ok) {
+      setComments(comments.filter(c => c.id !== commentId))
+      setCommentCountState(comments.length - 1)
+    }
+  }, [comments])
+
+  // Подгружаем комментарии при первом открытии вкладки
+  useEffect(() => {
+    if (activeTab === 'comments' && !commentsLoaded) {
+      loadComments()
+    }
+  }, [activeTab, commentsLoaded, loadComments])
+
   return (
     /* Корень слайда: relative — чтобы панель справа позиционировалась внутри слайда,
        а не относительно вьюпорта (иначе панели всех видео накладываются друг на друга). */
@@ -136,7 +190,7 @@ export default function FeedItem(props: FeedItemProps) {
           <SocialActions
             videoId={videoId}
             likeCount={likeCount}
-            commentCount={initialComments}
+            commentCount={commentCountState}
             saveCount={saveCount}
             isLiked={liked}
             isSaved={saved}
@@ -228,10 +282,74 @@ export default function FeedItem(props: FeedItemProps) {
               ) : (
                 <p className="text-white/40 text-sm">Товаров пока нет</p>
               )
-            ) : initialComments > 0 ? (
-              <p className="text-white/40 text-sm">Загрузка...</p>
             ) : (
-              <p className="text-white/40 text-sm">Комментариев пока нет</p>
+              <div className="space-y-3">
+                {/* Список комментариев */}
+                <div className="max-h-64 overflow-y-auto space-y-3">
+                  {comments.length === 0 ? (
+                    <p className="text-white/40 text-sm">Комментариев пока нет</p>
+                  ) : (
+                    comments.map((c) => (
+                      <div key={c.id} className="flex gap-2 group">
+                        {c.profiles?.avatar_url ? (
+                          <Image
+                            src={c.profiles.avatar_url}
+                            alt=""
+                            width={28}
+                            height={28}
+                            className="w-7 h-7 rounded-full object-cover flex-shrink-0"
+                          />
+                        ) : (
+                          <div className="w-7 h-7 rounded-full bg-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] text-xs font-bold flex-shrink-0">
+                            {(c.profiles?.display_name?.[0] || '?').toUpperCase()}
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-white/80 text-xs font-medium truncate">
+                            {c.profiles?.display_name || 'Пользователь'}
+                          </p>
+                          <p className="text-white/60 text-sm break-words">{c.text}</p>
+                        </div>
+                        {ownUserId === c.user_id && (
+                          <button
+                            onClick={() => handleDeleteComment(c.id)}
+                            className="opacity-0 group-hover:opacity-100 text-white/30 hover:text-red-400 transition-opacity text-xs flex-shrink-0"
+                            aria-label="Удалить комментарий"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Форма отправки */}
+                <div className="flex gap-2 pt-2 border-t border-white/10">
+                  <input
+                    type="text"
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        handlePostComment()
+                      }
+                    }}
+                    placeholder="Написать комментарий..."
+                    className="flex-1 bg-white/5 text-white text-sm rounded-xl px-3 py-2 placeholder-white/30 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    aria-label="Текст комментария"
+                  />
+                  <button
+                    onClick={handlePostComment}
+                    disabled={!commentText.trim()}
+                    className="px-3 py-2 bg-[var(--accent)] text-white text-sm rounded-xl disabled:opacity-30 hover:opacity-90 transition-opacity"
+                    aria-label="Отправить комментарий"
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>
