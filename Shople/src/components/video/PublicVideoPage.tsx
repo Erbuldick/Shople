@@ -5,6 +5,7 @@ import Link from 'next/link'
 import HlsPlayer from '@/components/player/HlsPlayer'
 import ProductCard from '@/components/product/ProductCard'
 import SocialActions from '@/components/social/SocialActions'
+import FollowButton from '@/components/social/FollowButton'
 import EridBanner from '@/components/ui/EridBanner'
 import { likeVideo, saveVideo } from '@/lib/api/social'
 import { trackEvent } from '@/lib/analytics'
@@ -117,6 +118,11 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
               <span className="text-xs text-white/35">
                 {video.viewCount.toLocaleString('ru-RU')} просмотров
               </span>
+              {video.authorId && !video.isOwn && (
+                <span className="ml-auto">
+                  <FollowButton authorId={video.authorId} size="sm" />
+                </span>
+              )}
             </div>
 
             {video.description && (

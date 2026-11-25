@@ -2,6 +2,7 @@
 
 import HlsPlayer from './HlsPlayer'
 import SocialActions from '@/components/social/SocialActions'
+import FollowButton from '@/components/social/FollowButton'
 import ProductCard from '@/components/product/ProductCard'
 import { trackEvent } from '@/lib/analytics'
 import { likeVideo, saveVideo } from '@/lib/api/social'
@@ -28,6 +29,7 @@ export default function FeedItem(props: FeedItemProps) {
     onHidden,
     authorName,
     authorAvatar,
+    authorId,
     title,
     description,
     viewCount,
@@ -228,10 +230,8 @@ export default function FeedItem(props: FeedItemProps) {
                   @{authorName?.toLowerCase().replace(/\s+/g, '_') || 'anonymous'}
                 </p>
               </div>
-              {!isOwnProfile && (
-                <button className="px-4 py-2 bg-[var(--accent)] text-white text-sm font-medium rounded-xl hover:bg-[var(--accent-hover)] transition-colors flex-shrink-0">
-                  Подписаться
-                </button>
+              {authorId && !isOwnProfile && (
+                <FollowButton authorId={authorId} size="sm" />
               )}
             </div>
           </div>

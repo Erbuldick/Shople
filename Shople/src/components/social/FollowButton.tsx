@@ -1,0 +1,87 @@
+'use client'
+
+import { useCallback, useState } from 'react'
+import { followAuthor, unfollowAuthor } from '@/lib/api/follows'
+
+interface FollowButtonProps {
+  authorId: string
+  /** Начальное состояние — из SSR */
+  initialFollowing?: boolean
+  initialFollowers?: number
+  /** Свой профиль — кнопку не показываем */
+  isOwn?: boolean
+  /** Показывать счётчик подписчиков рядом */
+  showCount?: boolean
+  size?: 'sm' | 'md'
+}
+
+export default function FollowButton({
+  authorId,
+  initialFollowing = false,
+  initialFollowers,
+  isOwn = false,
+  showCount = false,
+  size = 'md',
+}: FollowButtonProps) {
+  const [following, setFollowing] = useState(initialFollowing)
+  const [loading, setLoading] = useState(false)
+  const [followers, setFollowers] = useState<number | undefined>(initialFollowers)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleClick = useCallback(async () => {
+    if (loading) return
+    setLoading(true)
+    setError(null)
+
+    try {
+      const result = following
+        ? await unfollowAuthor(authorId)
+        : await followAuthor(authorId)
+
+      setFollowing(result.following)
+      setFollowers(result.followers)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Ошибка'
+
+      // Не авторизован — отправляем на вход
+      if (message === 'Not authenticated' || message.includes('row-level security')) {
+        window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
+        return
+      }
+
+      setError(message)
+    } finally {
+      setLoading(false)
+    }
+  }, [authorId, following, loading])
+
+  if (isOwn) return null
+
+  const sizeCls = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        onClick={handleClick}
+        disabled={loading}
+        className={`${sizeCls} font-medium rounded-xl transition-colors disabled:opacity-50 ${
+          following
+            ? 'bg-white/10 text-white/70 hover:bg-white/15'
+            : 'bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]'
+        }`}
+        aria-pressed={following}
+        aria-label={following ? 'Отписаться от автора' : 'Подписаться на автора'}
+      >
+        {loading ? '…' : following ? 'Вы подписаны' : 'Подписаться'}
+      </button>
+
+      {showCount && typeof followers === 'number' && (
+        <span className="text-xs text-white/40">
+          {followers.toLocaleString('ru-RU')}
+        </span>
+      )}
+
+      {error && <span className="text-xs text-red-400">{error}</span>}
+    </div>
+  )
+}

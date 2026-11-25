@@ -8,6 +8,7 @@ import {
   ACCOUNT_ITEMS,
   GUEST_ITEMS,
   UPLOAD_ITEM,
+  FOLLOWING_ITEM,
   getVisibleItems,
   type NavItem,
 } from './nav-items'
@@ -99,5 +100,20 @@ describe('наборы пунктов', () => {
   it('в гостевых пунктах нет кабинетных разделов', () => {
     const hrefs = GUEST_ITEMS.map((i) => i.href)
     expect(hrefs).toEqual(['/login', '/register'])
+  })
+
+  it('«Подписки» доступны только авторизованным', () => {
+    expect(FOLLOWING_ITEM.authOnly).toBe(true)
+    expect(FOLLOWING_ITEM.href).toBe('/following')
+
+    const guestHrefs = getVisibleItems(false).map((i) => i.href)
+    expect(guestHrefs).not.toContain('/following')
+
+    const authHrefs = getVisibleItems(true).map((i) => i.href)
+    expect(authHrefs).not.toContain('/following') // добавляется отдельным блоком в сайдбаре
+  })
+
+  it('isActive подсвечивает /following', () => {
+    expect(isActive('/following', '/following')).toBe(true)
   })
 })

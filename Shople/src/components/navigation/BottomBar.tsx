@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { PUBLIC_ITEMS, UPLOAD_ITEM, getActiveHref } from './nav-items'
+import { PUBLIC_ITEMS, UPLOAD_ITEM, FOLLOWING_ITEM, getActiveHref, type NavItem } from './nav-items'
 import { UserIcon, LoginIcon } from './icons'
 
 interface BottomBarProps {
@@ -17,8 +17,10 @@ export default function BottomBar({ user }: BottomBarProps) {
   const profileLabel = isLoggedIn ? 'Профиль' : 'Войти'
   const ProfileIcon = isLoggedIn ? UserIcon : LoginIcon
 
-  const mobileItems = isLoggedIn
-    ? [...PUBLIC_ITEMS, UPLOAD_ITEM]
+  // Авторизованному: Лента · Подписки · Поиск · Загрузить · Профиль
+  // Гостю: Лента · Топ · Поиск · Войти
+  const mobileItems: NavItem[] = isLoggedIn
+    ? [PUBLIC_ITEMS[0], FOLLOWING_ITEM, PUBLIC_ITEMS[2], UPLOAD_ITEM]
     : PUBLIC_ITEMS
 
   const activeHref = getActiveHref(pathname, [...mobileItems])

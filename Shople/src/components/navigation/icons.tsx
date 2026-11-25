@@ -144,3 +144,14 @@ export function RegisterIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function UsersIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props} aria-hidden="true">
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 21c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5" />
+      <path d="M17 5.2a3.5 3.5 0 0 1 0 6.6" />
+      <path d="M18.5 21c0-2.4-1-4-2.5-4.8" />
+    </svg>
+  )
+}

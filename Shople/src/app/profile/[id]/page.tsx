@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
+import FollowButton from '@/components/social/FollowButton'
 
 export default async function AuthorProfilePage({
   params,
@@ -41,8 +42,13 @@ export default async function AuthorProfilePage({
     .eq('creator_id', id)
     .eq('status', 'published')
 
-  // Проверяем, что это свой профиль
-  const isOwnProfile = false // TODO: получить current user и сравнить с id
+  // Подписки и текущий пользователь
+  const [{ count: followersCount }, { data: { user: currentUser } }] = await Promise.all([
+    supabase.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
+    supabase.auth.getUser(),
+  ])
+
+  const isOwnProfile = !!currentUser && currentUser.id === id
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-white">
@@ -95,12 +101,22 @@ export default async function AuthorProfilePage({
             )}
           </div>
 
-          {/* Stats */}
-          <div className="flex gap-8">
+          {/* Stats + подписка */}
+          <div className="flex items-center gap-8">
             <div className="text-center">
               <div className="text-3xl font-bold text-[var(--accent)]">{count ?? 0}</div>
               <div className="text-xs text-white/40 font-medium">Видео</div>
             </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-[var(--accent)]">{followersCount ?? 0}</div>
+              <div className="text-xs text-white/40 font-medium">Подписчики</div>
+            </div>
+            <FollowButton
+              authorId={id}
+              isOwn={isOwnProfile}
+              initialFollowing={false}
+              size="md"
+            />
           </div>
         </div>
 

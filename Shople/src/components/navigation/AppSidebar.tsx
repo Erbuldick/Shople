@@ -8,6 +8,7 @@ import {
   ACCOUNT_ITEMS,
   GUEST_ITEMS,
   UPLOAD_ITEM,
+  FOLLOWING_ITEM,
   getActiveHref,
   getActiveItemsFor,
 } from './nav-items'
@@ -104,6 +105,19 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
             />
           ))}
         </div>
+
+        {/* Подписки — только авторизованным */}
+        {isLoggedIn && (
+          <div className="mt-3 space-y-1">
+            <NavLink
+              href={FOLLOWING_ITEM.href}
+              label={FOLLOWING_ITEM.label}
+              icon={<FOLLOWING_ITEM.icon />}
+              active={activeHref === FOLLOWING_ITEM.href}
+              collapsed={isCollapsed}
+            />
+          </div>
+        )}
 
         {/* Отступ вместо разделительной линии */}
         {isLoggedIn && (

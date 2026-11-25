@@ -10,6 +10,7 @@ import {
   SettingsIcon,
   LoginIcon,
   RegisterIcon,
+  UsersIcon,
 } from '@/components/navigation/icons'
 
 export type NavIcon = ComponentType<SVGProps<SVGSVGElement>>
@@ -44,6 +45,14 @@ export const UPLOAD_ITEM: NavItem = {
   href: '/profile/uploads',
   label: 'Загрузить',
   icon: UploadIcon,
+  authOnly: true,
+}
+
+/** Лента подписок — только для авторизованных */
+export const FOLLOWING_ITEM: NavItem = {
+  href: '/following',
+  label: 'Подписки',
+  icon: UsersIcon,
   authOnly: true,
 }
 
