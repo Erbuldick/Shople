@@ -221,7 +221,7 @@ export default function FeedItem(props: FeedItemProps) {
 
         {/* Автор */}
         {authorName && (
-          <div className="bg-[#222] rounded-2xl p-4">
+          <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40 p-4">
             <div className="flex items-center gap-3">
               {authorAvatar ? (
                 <Image
@@ -250,15 +250,15 @@ export default function FeedItem(props: FeedItemProps) {
         )}
 
         {/* Товары / Комментарии */}
-        <div className="bg-[#222] rounded-2xl overflow-hidden">
+        <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40">
           {/* Табы */}
           <div className="flex">
             <button
               onClick={() => setActiveTab('products')}
               className={`flex-1 py-3 text-sm font-medium transition-colors ${
                 activeTab === 'products'
-                  ? 'bg-[#333] text-white'
-                  : 'bg-[#222] text-white/40 hover:text-white/60'
+                  ? 'bg-white/10 text-white'
+                  : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
               }`}
               aria-selected={activeTab === 'products'}
               role="tab"
@@ -269,8 +269,8 @@ export default function FeedItem(props: FeedItemProps) {
               onClick={() => setActiveTab('comments')}
               className={`flex-1 py-3 text-sm font-medium transition-colors ${
                 activeTab === 'comments'
-                  ? 'bg-[#333] text-white'
-                  : 'bg-[#222] text-white/40 hover:text-white/60'
+                  ? 'bg-white/10 text-white'
+                  : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
               }`}
               aria-selected={activeTab === 'comments'}
               role="tab"

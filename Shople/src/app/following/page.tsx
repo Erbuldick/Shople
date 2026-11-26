@@ -13,7 +13,7 @@ export default async function FollowingPage() {
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-[100dvh] lg:h-full text-center px-4">
+      <div className="flex flex-col items-center justify-center h-screen text-center px-4">
         <div className="text-5xl mb-6 opacity-50">👥</div>
         <h1 className="text-xl text-white/70 font-medium mb-2">
           Вы пока ни на кого не подписаны
@@ -29,7 +29,7 @@ export default async function FollowingPage() {
   }
 
   return (
-    <div className="h-[100dvh] lg:h-full overflow-hidden bg-[var(--background)]">
+    <div className="h-screen overflow-hidden bg-[var(--background)]">
       <PublicFeed items={items} />
     </div>
   )

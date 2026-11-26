@@ -11,7 +11,7 @@ interface PublicFeedProps {
 const LazyFeedContent = lazy(() => import('./PublicFeedContent'))
 
 const LoadingPlaceholder = () => (
-  <div className="flex items-center justify-center h-[100dvh] lg:h-full bg-black">
+  <div className="flex items-center justify-center h-screen bg-black">
     <div className="text-white/20 text-lg">Загрузка...</div>
   </div>
 )
@@ -22,7 +22,7 @@ export default function PublicFeed({ items }: PublicFeedProps) {
 
   if (!items.length) {
     return (
-      <div className="flex items-center justify-center h-[100dvh] lg:h-full bg-black text-white/40">
+      <div className="flex items-center justify-center h-screen bg-black text-white/40">
         <div className="text-center space-y-4">
           <div className="text-6xl">🎬</div>
           <div>
