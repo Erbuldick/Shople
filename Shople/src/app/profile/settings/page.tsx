@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createBrowserClient } from "@/lib/supabase/client";
 
 // ─── Типы ───────────────────────────────────────────────────────────
 interface NotificationSettings {
@@ -15,20 +16,51 @@ type FormStatus = "idle" | "saving" | "success" | "error";
 function ProfileSection({
   onSave,
 }: {
-  onSave: (data: { displayName: string; email: string; bio: string }) => void;
+  onSave: (data: { displayName: string; email: string; bio: string }) => Promise<void>;
 }) {
   const [displayName, setDisplayName] = useState("");
-  const [email] = useState("");
+  const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
 
-  const handleSave = () => {
+  // Подтягиваем текущие данные профиля
+  useEffect(() => {
+    let alive = true;
+    ;(async () => {
+      const supabase = createBrowserClient();
+      if (!supabase) return;
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user || !alive) return;
+
+      setEmail(user.email ?? "");
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("display_name, bio")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!alive) return;
+      if (profile?.display_name) setDisplayName(profile.display_name);
+      if (profile?.bio) setBio(profile.bio);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleSave = async () => {
     setStatus("saving");
-    onSave({ displayName, email, bio });
-    setTimeout(() => {
+    try {
+      await onSave({ displayName, email, bio });
       setStatus("success");
       setTimeout(() => setStatus("idle"), 2000);
-    }, 800);
+    } catch {
+      setStatus("error");
+      setTimeout(() => setStatus("idle"), 3000);
+    }
   };
 
   return (
@@ -188,7 +220,7 @@ function SecuritySection({
     currentPassword: string;
     newPassword: string;
     confirmPassword: string;
-  }) => void;
+  }) => Promise<void>;
 }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -196,7 +228,7 @@ function SecuritySection({
   const [status, setStatus] = useState<FormStatus>("idle");
   const [showPasswords, setShowPasswords] = useState(false);
 
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
       setStatus("error");
       return;
@@ -211,18 +243,21 @@ function SecuritySection({
     }
 
     setStatus("saving");
-    onPasswordChange({
-      currentPassword,
-      newPassword,
-      confirmPassword,
-    });
-    setTimeout(() => {
+    try {
+      await onPasswordChange({
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
       setStatus("success");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setTimeout(() => setStatus("idle"), 2000);
-    }, 800);
+    } catch {
+      setStatus("error");
+      setTimeout(() => setStatus("idle"), 3000);
+    }
   };
 
   const passwordStrength = (pw: string) => {
@@ -628,33 +663,76 @@ export default function ProfileSettings() {
     sales: false,
   });
 
-  const handleProfileSave = (data: {
+  const handleProfileSave = async (data: {
     displayName: string;
     email: string;
     bio: string;
   }) => {
-    console.log("Профиль сохранён:", data);
-    // TODO: вызов API для сохранения профиля
+    const supabase = createBrowserClient();
+    if (!supabase) throw new Error("Supabase не настроен");
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) throw new Error("Не авторизован");
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        display_name: data.displayName.trim() || null,
+        bio: data.bio.trim() || null,
+      })
+      .eq("id", user.id);
+
+    if (error) throw new Error(error.message);
   };
 
-  const handlePasswordChange = (data: {
+  const handlePasswordChange = async (data: {
     currentPassword: string;
     newPassword: string;
     confirmPassword: string;
   }) => {
-    console.log("Пароль изменён:", data);
-    // TODO: вызов API для смены пароля
+    if (data.newPassword !== data.confirmPassword) {
+      throw new Error("Пароли не совпадают");
+    }
+    if (data.newPassword.length < 6) {
+      throw new Error("Пароль короче 6 символов");
+    }
+
+    const supabase = createBrowserClient();
+    if (!supabase) throw new Error("Supabase не настроен");
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user?.email) throw new Error("Не авторизован");
+
+    // Проверяем текущий пароль — иначе смена пройдёт «вслепую»
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: data.currentPassword,
+    });
+    if (verifyError) throw new Error("Текущий пароль неверен");
+
+    const { error } = await supabase.auth.updateUser({ password: data.newPassword });
+    if (error) throw new Error(error.message);
   };
 
   const handleNotificationsChange = (settings: NotificationSettings) => {
-    console.log("Уведомления:", settings);
     setNotifications(settings);
-    // TODO: вызов API для сохранения настроек уведомлений
+    // Отдельной таблицы настроек пока нет — храним локально
+    try {
+      localStorage.setItem("shople:notification-settings", JSON.stringify(settings));
+    } catch {
+      // localStorage может быть недоступен
+    }
   };
 
   const handleDeleteAccount = () => {
-    console.log("Аккаунт удалён");
-    // TODO: вызов API для удаления аккаунта + редирект
+    // Удаление пользователя требует service-ключа на сервере — пока недоступно
+    alert(
+      "Удаление аккаунта пока недоступно. Напишите в поддержку — мы удалим аккаунт и все видео."
+    );
   };
 
   return (

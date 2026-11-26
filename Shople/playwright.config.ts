@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Отдельный порт, чтобы интеграционные тесты не конфликтовали
+// с запущенным вручную `npm run dev` на 3000
+const E2E_PORT = 3100
+const E2E_URL = `http://localhost:${E2E_PORT}`
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -9,7 +14,7 @@ export default defineConfig({
   reporter: 'list',
   timeout: 60_000,
   use: {
-    baseURL: process.env.E2E_BASE_URL || 'http://localhost:3000',
+    baseURL: process.env.E2E_BASE_URL || E2E_URL,
     trace: 'off',
     screenshot: 'only-on-failure',
   },
@@ -19,13 +24,17 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  // Поднимаем dev-сервер, если он ещё не запущен
+  // Свой dev-сервер на отдельном порту: reuseExistingServer выключен,
+  // иначе можно случайно подключиться к чужому/устаревшему серверу
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: 'npm run dev',
-        url: 'http://localhost:3000',
-        reuseExistingServer: true,
+        command: `npm run dev -- -p ${E2E_PORT}`,
+        url: E2E_URL,
+        reuseExistingServer: false,
         timeout: 120_000,
+        env: {
+          NEXT_TELEMETRY_DISABLED: '1',
+        },
       },
 })

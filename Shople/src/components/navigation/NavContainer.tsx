@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import AppSidebar from './AppSidebar'
 import BottomBar from './BottomBar'
 
@@ -8,7 +9,14 @@ interface NavContainerProps {
   user: { name: string; id: string } | null
 }
 
+// Полноэкранные страницы-ленты: у них своя прокрутка,
+// нижний отступ под мобильную навигацию не нужен
+const FEED_PATHS = ['/', '/trending', '/following']
+
 export default function NavContainer({ children, user }: NavContainerProps) {
+  const pathname = usePathname()
+  const isFeed = FEED_PATHS.includes(pathname)
+
   const handleLogout = () => {
     if (typeof window === 'undefined') return
     const form = document.createElement('form')
@@ -24,7 +32,11 @@ export default function NavContainer({ children, user }: NavContainerProps) {
         {/* Единственная боковая панель (desktop) */}
         <AppSidebar user={user} onLogout={handleLogout} />
 
-        <main className="flex-1 min-w-0 pb-16 lg:pb-0 lg:pl-3">{children}</main>
+        <main
+          className={`flex-1 min-w-0 lg:pb-0 lg:pl-3 ${isFeed ? 'pb-0' : 'pb-16'}`}
+        >
+          {children}
+        </main>
       </div>
 
       {/* Мобильная навигация */}

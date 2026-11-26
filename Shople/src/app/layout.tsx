@@ -20,6 +20,10 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://shople.onrender.com')
+  ),
   title: "Shople - Video Marketplace",
   description: "Shoppable video marketplace with short vertical videos",
 };

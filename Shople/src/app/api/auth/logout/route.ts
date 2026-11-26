@@ -1,8 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   const cookieStore = await cookies()
 
   const supabase = createServerClient(
@@ -29,11 +29,10 @@ export async function POST() {
   const { error } = await supabase.auth.signOut()
 
   if (error) {
-    return NextResponse.json(
-      { error: 'Ошибка выхода' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Ошибка выхода' }, { status: 500 })
   }
 
-  return NextResponse.redirect(new URL('/login', process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'))
+  // Редирект на текущий origin (а не на хардкод localhost):
+  // на проде NEXT_PUBLIC_SITE_URL может быть не задан.
+  return NextResponse.redirect(new URL('/login', req.url))
 }

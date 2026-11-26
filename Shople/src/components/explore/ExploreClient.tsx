@@ -167,11 +167,12 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                           href={url}
                           onClick={(e) => {
                             // На мобильных universal link срабатывает при прямом переходе
-                            if (isMobileUserAgent()) return
-                            e.preventDefault()
-                            openProductUrl(url)
+                            if (isMobileUserAgent()) {
+                              e.preventDefault()
+                              openProductUrl(url)
+                            }
                           }}
-                          target={isMobileUserAgent() ? undefined : '_blank'}
+                          target="_blank"
                           rel="noopener noreferrer"
                           className="block w-full text-center py-2 bg-[var(--accent)] text-white text-sm font-medium rounded-xl hover:bg-[var(--accent-hover)] transition-colors"
                         >

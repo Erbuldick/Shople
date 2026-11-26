@@ -49,10 +49,12 @@ export default function FeedItem(props: FeedItemProps) {
     isSaved: initialSaved = false,
   } = props
 
+  // FollowButton сам скрывается, если автор видео — текущий пользователь
   const isOwnProfile = false
 
   // Если у видео есть товар — по умолчанию открыта вкладка товаров, иначе комментарии
   const [activeTab, setActiveTab] = useState<TabType>(products.length > 0 ? 'products' : 'comments')
+  const [mobilePanel, setMobilePanel] = useState<'products' | 'comments' | null>(null)
 
   // Счётчики, которые меняются после toggl'ов
   const [likeCount, setLikeCount] = useState(initialLikes)
@@ -167,13 +169,13 @@ export default function FeedItem(props: FeedItemProps) {
   return (
     /* Корень слайда: relative — чтобы панель справа позиционировалась внутри слайда,
        а не относительно вьюпорта (иначе панели всех видео накладываются друг на друга). */
-    <div className="relative w-full h-screen bg-black overflow-hidden">
+    <div className="relative w-full h-[100dvh] lg:h-screen bg-black overflow-hidden">
 
       {/* === ЦЕНТР: Видео + кнопки соц-действий === */}
-      <div className="flex h-full items-center justify-center gap-6 p-4">
-        <div className="flex-shrink-0">
+      <div className="flex h-full items-center justify-center lg:gap-6 lg:p-4">
+        <div className="flex-shrink-0 w-full h-full lg:w-auto lg:h-auto">
           <div
-            className="relative h-[calc(100vh-3rem)] rounded-[2rem] overflow-hidden bg-black shadow-2xl"
+            className="relative w-full h-full lg:h-[calc(100vh-3rem)] rounded-none lg:rounded-[2rem] overflow-hidden bg-black lg:shadow-2xl"
             style={{ aspectRatio: '9/16' }}
           >
             <HlsPlayer
@@ -184,7 +186,7 @@ export default function FeedItem(props: FeedItemProps) {
             />
 
             {/* Описание видео — оверлей снизу */}
-            <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/70 to-transparent">
+            <div className="absolute bottom-0 left-0 right-0 p-4 pb-16 lg:pb-4 bg-gradient-to-t from-black/80 to-transparent">
               <p className="text-white text-sm font-medium line-clamp-2">
                 {description || authorName || ''}
               </p>
@@ -195,8 +197,8 @@ export default function FeedItem(props: FeedItemProps) {
           </div>
         </div>
 
-        {/* Кнопки справа от видео */}
-        <div className="flex-shrink-0">
+        {/* Кнопки соц-действий: на десктопе рядом с видео */}
+        <div className="hidden lg:block flex-shrink-0">
           <SocialActions
             videoId={videoId}
             likeCount={likeCount}
@@ -215,9 +217,64 @@ export default function FeedItem(props: FeedItemProps) {
         </div>
       </div>
 
-      {/* === ПРАВАЯ ПАНЕЛЬ: автор + товары/комментарии ===
-          absolute (не fixed!) — привязана к своему слайду. */}
-      <div className="absolute right-4 top-4 z-20 hidden md:flex w-full max-w-[320px] max-h-[calc(100vh-2rem)] flex-col gap-3 overflow-y-auto">
+      {/* Кнопки соц-действий поверх видео на мобильных */}
+      <div className="lg:hidden absolute right-1.5 bottom-24 z-20 scale-[0.8] origin-bottom-right">
+        <SocialActions
+          videoId={videoId}
+          likeCount={likeCount}
+          commentCount={commentCountState}
+          saveCount={saveCount}
+          isLiked={liked}
+          isSaved={saved}
+          onLike={handleLike}
+          onSave={handleSave}
+          onShare={handleShare}
+          onPrev={onPrev}
+          onNext={onNext}
+          canPrev={canPrev}
+          canNext={canNext}
+        />
+      </div>
+
+      {/* Мобильные кнопки «Товары / Комментарии» — открывают панель снизу */}
+      <div className="md:hidden absolute inset-x-0 bottom-20 z-20 flex justify-center gap-2 px-4">
+        {products.length > 0 && (
+          <button
+            onClick={() => setMobilePanel(mobilePanel === 'products' ? null : 'products')}
+            className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
+          >
+            🛍️ Товары {products.length > 1 ? `(${products.length})` : ''}
+          </button>
+        )}
+        <button
+          onClick={() => setMobilePanel(mobilePanel === 'comments' ? null : 'comments')}
+          className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
+        >
+          💬 Комментарии {commentCountState > 0 ? `(${commentCountState})` : ''}
+        </button>
+      </div>
+
+      {/* === ПАНЕЛЬ: автор + товары/комментарии ===
+          desktop — карточка справа сверху; mobile — лист снизу. */}
+      <div
+        className={`absolute z-30 flex flex-col gap-3 overflow-y-auto
+          ${
+            mobilePanel
+              ? 'inset-x-0 bottom-0 max-h-[72vh] rounded-t-3xl bg-black/90 backdrop-blur-2xl border-t border-white/10 p-3'
+              : 'hidden'
+          }
+          md:block md:inset-auto md:right-4 md:top-4 md:max-h-[calc(100vh-2rem)] md:w-full md:max-w-[320px] md:rounded-none md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none`}
+      >
+        {/* Закрыть лист — только на мобильных */}
+        <div className="flex justify-end md:hidden">
+          <button
+            onClick={() => setMobilePanel(null)}
+            className="w-8 h-8 rounded-full bg-white/10 text-white/70 flex items-center justify-center"
+            aria-label="Закрыть панель"
+          >
+            ✕
+          </button>
+        </div>
 
         {/* Автор */}
         {authorName && (
