@@ -74,16 +74,22 @@ export default function VideoThumb({
   }
 
   return (
-    <video
-      ref={videoRef}
-      src={src}
-      muted
-      loop
-      playsInline
-      preload="metadata"
+    // Обработчики на обёртке: поверх кадра может лежать прозрачная кнопка,
+    // и mouseenter на самом <video> не срабатывал бы.
+    <div
+      className={`w-full h-full ${className}`}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      className={`w-full h-full object-cover ${className}`}
-    />
+    >
+      <video
+        ref={videoRef}
+        src={src}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        className="w-full h-full object-cover"
+      />
+    </div>
   )
 }

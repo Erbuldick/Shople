@@ -68,7 +68,7 @@ export default async function ProfileDashboard() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5">
           {latest.map((video) => {
             const status = statusLabels[video.status] ?? statusLabels.draft;
             const category = categoryLabel(video.category);
