@@ -67,13 +67,11 @@ export default function ProductCard({
         </div>
 
         {/* Product Info */}
-        <div className="flex-1 min-w-0 flex flex-col justify-between">
-          <div>
-            <h3 className="text-white/90 font-medium text-xs leading-snug line-clamp-2 mb-0.5">
-              {title}
-            </h3>
-            <p className="text-[var(--accent)] font-semibold text-sm">{price}</p>
-          </div>
+        <div className="flex-1 min-w-0 flex flex-col justify-center">
+          <h3 className="text-white/90 font-medium text-xs leading-snug line-clamp-2 mb-1">
+            {title}
+          </h3>
+          <p className="text-[var(--accent)] font-semibold text-sm">{price}</p>
         </div>
 
         {/* Buy button */}
@@ -81,7 +79,7 @@ export default function ProductCard({
           <button
             onClick={handleBuy}
             disabled={!hasLink}
-            className="flex-shrink-0 w-9 h-9 bg-[var(--accent)] text-white rounded-xl flex items-center justify-center hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="self-center flex-shrink-0 w-9 h-9 bg-[var(--accent)] text-white rounded-xl flex items-center justify-center hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label={hasLink ? 'Купить' : 'Ссылка на товар недоступна'}
             title={hasLink ? 'Купить' : 'Ссылка недоступна'}
           >
