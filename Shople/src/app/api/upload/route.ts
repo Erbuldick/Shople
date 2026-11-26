@@ -16,6 +16,7 @@ const MAX_FILE_SIZE = 100 * 1024 * 1024 // 100 MB (лимит Storage free tier 
 const STORAGE_BUCKET = 'Videos'
 const UPLOAD_LIMIT = 10            // загрузок
 const UPLOAD_WINDOW_MS = 60 * 60 * 1000 // в час
+const MAX_PRODUCTS = 5            // товаров на одно видео
 
 const ALLOWED_MIME = [
   'video/mp4',
@@ -33,7 +34,6 @@ export async function POST(req: NextRequest) {
     const file = formData.get('video') as File | null
     const title = (formData.get('title') as string | null)?.trim()
     const description = (formData.get('description') as string | null)?.trim() || null
-    const productUrl = (formData.get('productUrl') as string | null)?.trim() || null
     const marketplaceRaw = (formData.get('marketplace') as string | null)?.trim() || null
     const categoryRaw = (formData.get('category') as string | null)?.trim() || null
     const category = categoryRaw && isKnownCategory(categoryRaw) ? categoryRaw : null
@@ -154,15 +154,27 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // --- Товар + связь с видео (не блокируем загрузку при ошибке) ---
-    let productLinked = false
-    if (productUrl) {
+    // --- Товары + связи с видео (до 5; ошибки не блокируют загрузку) ---
+    const productUrls = Array.from(
+      new Set(
+        formData
+          .getAll('productUrl')
+          .map((value) => String(value ?? '').trim())
+          .filter((value) => value.length > 0 && value.startsWith('http'))
+      )
+    ).slice(0, MAX_PRODUCTS)
+
+    let productsLinked = 0
+
+    for (let index = 0; index < productUrls.length; index++) {
+      const link = productUrls[index]
+
       try {
         const marketplace: Marketplace = isKnownMarketplace(marketplaceRaw)
           ? (marketplaceRaw as Marketplace)
-          : detectMarketplace(productUrl)
+          : detectMarketplace(link)
 
-        const productId = extractProductId(productUrl, marketplace)
+        const productId = extractProductId(link, marketplace)
 
         // Переиспользуем существующий товар (unique marketplace + product_id)
         const { data: existing } = await supabase
@@ -181,7 +193,7 @@ export async function POST(req: NextRequest) {
               marketplace,
               product_id: productId,
               title,
-              deeplink: productUrl,
+              deeplink: link,
             })
             .select('id')
             .single()
@@ -198,13 +210,13 @@ export async function POST(req: NextRequest) {
             .insert({
               video_id: videoRow.id,
               product_id: productRowId,
-              position: 0,
+              position: index,
             })
 
           if (linkError) {
             console.error('Video-product link error:', linkError)
           } else {
-            productLinked = true
+            productsLinked++
           }
         }
       } catch (e) {
@@ -214,7 +226,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      productLinked,
+      productsLinked,
       video: {
         id: videoRow.id,
         title: videoRow.title,

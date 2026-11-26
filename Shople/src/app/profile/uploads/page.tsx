@@ -19,6 +19,8 @@ type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
 
 // Лимит файла — константа модуля (не пересоздаётся и не требует зависимостей в useCallback)
 const MAX_SIZE = 100 * 1024 * 1024
+// Сколько товаров можно привязать к одному видео
+const MAX_PRODUCTS = 5
 
 const MARKETPLACES: Record<Marketplace, { name: string; color: string }> = {
   wb: { name: 'Wildberries', color: 'bg-purple-600' },
@@ -32,7 +34,7 @@ export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [productLink, setProductLink] = useState('')
+  const [productLinks, setProductLinks] = useState<string[]>([''])
   const [category, setCategory] = useState('')
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -134,7 +136,12 @@ export default function UploadPage() {
       formData.append('video', file)
       formData.append('title', title.trim())
       if (description.trim()) formData.append('description', description.trim())
-      if (productLink.trim()) formData.append('productUrl', productLink.trim())
+      // До 5 товаров: повторяющийся ключ productUrl читается на сервере через getAll
+      productLinks
+        .map((link) => link.trim())
+        .filter((link) => link.length > 0)
+        .slice(0, MAX_PRODUCTS)
+        .forEach((link) => formData.append('productUrl', link))
       if (category) formData.append('category', category)
 
       // Реальный прогресс через XHR
@@ -175,7 +182,7 @@ export default function UploadPage() {
       setUploading(false)
       setProgress(0)
     }
-  }, [file, title, description, productLink, category])
+  }, [file, title, description, productLinks, category])
 
   const formatFileSize = (bytes: number): string => {
     return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
@@ -337,20 +344,63 @@ export default function UploadPage() {
             />
           </div>
 
-          {/* Ссылка на товар */}
+          {/* Ссылки на товары (до 5) */}
           <div>
-            <label htmlFor="productLink" className="block text-sm font-medium text-white/50 mb-2">
-              Ссылка на товар
+            <label className="block text-sm font-medium text-white/50 mb-2">
+              Товары в видео <span className="text-white/30">(до {MAX_PRODUCTS})</span>
             </label>
-            <input
-              id="productLink"
-              type="url"
-              value={productLink}
-              onChange={(e) => setProductLink(e.target.value)}
-              className="fade-input w-full"
-              placeholder="https://marketplace.ru/product/..."
-              disabled={uploading}
-            />
+
+            <div className="space-y-2">
+              {productLinks.map((link, index) => (
+                <div key={index} className="flex gap-2">
+                  <input
+                    type="url"
+                    value={link}
+                    onChange={(e) =>
+                      setProductLinks((prev) =>
+                        prev.map((v, i) => (i === index ? e.target.value : v))
+                      )
+                    }
+                    className="fade-input flex-1"
+                    placeholder={
+                      index === 0
+                        ? 'https://www.wildberries.ru/catalog/...'
+                        : 'Ещё один товар…'
+                    }
+                    disabled={uploading}
+                    aria-label={`Ссылка на товар ${index + 1}`}
+                  />
+                  {productLinks.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProductLinks((prev) => prev.filter((_, i) => i !== index))
+                      }
+                      disabled={uploading}
+                      className="px-3 rounded-xl text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-40"
+                      aria-label={`Удалить товар ${index + 1}`}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {productLinks.length < MAX_PRODUCTS && (
+              <button
+                type="button"
+                onClick={() => setProductLinks((prev) => [...prev, ''])}
+                disabled={uploading}
+                className="mt-2 text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
+              >
+                + Добавить товар
+              </button>
+            )}
+
+            <p className="mt-1.5 text-xs text-white/30">
+              Ссылка автоматически определяет маркетплейс: WB, Ozon, Яндекс Маркет, Kaspi
+            </p>
           </div>
 
           {/* Категория */}

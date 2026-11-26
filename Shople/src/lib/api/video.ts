@@ -29,7 +29,7 @@ export interface PublicVideo {
   isLiked: boolean
   isSaved: boolean
   isOwn: boolean
-  product?: PublicVideoProduct
+  products: PublicVideoProduct[]
 }
 
 /**
@@ -56,6 +56,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
       creator_id,
       profiles (display_name, avatar_url),
       video_products (
+        position,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -83,7 +84,21 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
   ])
 
   const profile = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles
-  const productRel = (data.video_products as any[])?.[0]?.products
+
+  const products: PublicVideoProduct[] = ((data.video_products as any[]) || [])
+    .slice()
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map((link) => link.products)
+    .filter(Boolean)
+    .map((p: any) => ({
+      id: p.id,
+      title: p.title,
+      price: p.price != null ? `${p.price} ₽` : null,
+      imageUrl: p.image_url ?? null,
+      deeplink: p.deeplink ?? null,
+      marketplace: p.marketplace ?? null,
+      productId: p.product_id ?? null,
+    }))
 
   return {
     id: data.id,
@@ -104,16 +119,6 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
     isLiked: !!(myLike as any)?.data,
     isSaved: !!(mySave as any)?.data,
     isOwn,
-    product: productRel
-      ? {
-          id: productRel.id,
-          title: productRel.title,
-          price: productRel.price != null ? `${productRel.price} ₽` : null,
-          imageUrl: productRel.image_url ?? null,
-          deeplink: productRel.deeplink ?? null,
-          marketplace: productRel.marketplace ?? null,
-          productId: productRel.product_id ?? null,
-        }
-      : undefined,
+    products,
   }
 }

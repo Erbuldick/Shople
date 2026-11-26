@@ -53,6 +53,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       created_at,
       profiles (display_name, avatar_url),
       video_products (
+        position,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -70,7 +71,21 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
 
   return (data || []).map((row: any) => {
     const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
-    const productRel = row.video_products?.[0]?.products
+
+    const products = (row.video_products || [])
+      .slice()
+      .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0))
+      .map((link: any) => link.products)
+      .filter(Boolean)
+      .map((p: any) => ({
+        id: p.id,
+        title: p.title,
+        price: p.price != null ? `${p.price} ₽` : '',
+        imageUrl: p.image_url || '',
+        deeplink: p.deeplink || '#',
+        marketplace: p.marketplace ?? undefined,
+        productId: p.product_id ?? undefined,
+      }))
 
     return {
       id: row.id,
@@ -83,17 +98,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       authorId: row.creator_id,
       authorName: profile?.display_name ?? null,
       authorAvatar: profile?.avatar_url ?? null,
-      product: productRel
-        ? {
-            id: productRel.id,
-            title: productRel.title,
-            price: `${productRel.price} ₽`,
-            imageUrl: productRel.image_url || '',
-            deeplink: productRel.deeplink || '#',
-            marketplace: productRel.marketplace ?? undefined,
-            productId: productRel.product_id ?? undefined,
-          }
-        : undefined,
+      products,
     } as FeedItemData
   })
 }

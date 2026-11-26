@@ -33,7 +33,7 @@ export default function FeedItem(props: FeedItemProps) {
     title,
     description,
     viewCount,
-    product,
+    products = [],
     likeCount: initialLikes = 0,
     saveCount: initialSaves = 0,
     commentCount: initialComments = 0,
@@ -44,7 +44,7 @@ export default function FeedItem(props: FeedItemProps) {
   const isOwnProfile = false
 
   // Если у видео есть товар — по умолчанию открыта вкладка товаров, иначе комментарии
-  const [activeTab, setActiveTab] = useState<TabType>(product ? 'products' : 'comments')
+  const [activeTab, setActiveTab] = useState<TabType>(products.length > 0 ? 'products' : 'comments')
 
   // Счётчики, которые меняются после toggl'ов
   const [likeCount, setLikeCount] = useState(initialLikes)
@@ -270,18 +270,28 @@ export default function FeedItem(props: FeedItemProps) {
           {/* Контент: рендерится ТОЛЬКО активная вкладка */}
           <div className="p-4">
             {activeTab === 'products' ? (
-              product ? (
-                <ProductCard
-                  title={product.title}
-                  price={product.price}
-                  imageUrl={product.imageUrl}
-                  deeplink={product.deeplink}
-                  marketplace={product.marketplace ?? null}
-                  productId={product.productId ?? null}
-                  videoId={videoId}
-                  onBuy={() => trackEvent(videoId, 'product_clicked', product.id)}
-                  showButton={true}
-                />
+              products.length > 0 ? (
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {products.length > 1 && (
+                    <p className="text-[11px] text-white/35">
+                      {products.length} товара в видео
+                    </p>
+                  )}
+                  {products.map((item) => (
+                    <ProductCard
+                      key={item.id}
+                      title={item.title}
+                      price={item.price}
+                      imageUrl={item.imageUrl}
+                      deeplink={item.deeplink}
+                      marketplace={item.marketplace ?? null}
+                      productId={item.productId ?? null}
+                      videoId={videoId}
+                      onBuy={() => trackEvent(videoId, 'product_clicked', item.id)}
+                      showButton={true}
+                    />
+                  ))}
+                </div>
               ) : (
                 <p className="text-white/40 text-sm">Товаров пока нет</p>
               )

@@ -65,6 +65,16 @@ export interface Comment {
   profiles?: Profile
 }
 
+export interface FeedProduct {
+  id: string
+  title: string
+  price: string
+  imageUrl: string
+  deeplink: string
+  marketplace?: Marketplace
+  productId?: string
+}
+
 export interface FeedItemData {
   id: string
   hlsUrl: string | null
@@ -81,13 +91,6 @@ export interface FeedItemData {
   commentCount?: number
   isLiked?: boolean
   isSaved?: boolean
-  product?: {
-    id: string
-    title: string
-    price: string
-    imageUrl: string
-    deeplink: string
-    marketplace?: Marketplace
-    productId?: string
-  }
+  /** Все товары видео, отсортированы по position */
+  products?: FeedProduct[]
 }

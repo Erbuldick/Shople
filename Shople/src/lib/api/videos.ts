@@ -38,6 +38,7 @@ export async function fetchFeedVideos(options?: { sort?: 'recent' | 'trending' }
         view_count,
         author_id:creator_id,
         video_products (
+          position,
           products (
             id,
             title,
@@ -84,7 +85,22 @@ export async function fetchFeedVideos(options?: { sort?: 'recent' | 'trending' }
 
     return (videos || []).map((video: any) => {
       const vCounts = counts.get(video.id) || { likes: 0, saves: 0, comments: 0 }
-      const productRel = video.video_products?.[0]?.products
+
+      // Все товары видео, в порядке position
+      const products = (video.video_products || [])
+        .slice()
+        .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0))
+        .map((link: any) => link.products)
+        .filter(Boolean)
+        .map((p: any) => ({
+          id: p.id,
+          title: p.title,
+          price: p.price != null ? `${p.price} ₽` : '',
+          imageUrl: p.image_url || '',
+          deeplink: p.deeplink || '#',
+          marketplace: p.marketplace,
+          productId: p.product_id,
+        }))
 
       return {
         id: video.id,
@@ -101,15 +117,7 @@ export async function fetchFeedVideos(options?: { sort?: 'recent' | 'trending' }
         commentCount: vCounts.comments,
         isLiked: likeSet.has(video.id),
         isSaved: saveSet.has(video.id),
-        product: productRel ? {
-          id: productRel.id,
-          title: productRel.title,
-          price: `${productRel.price} ₽`,
-          imageUrl: productRel.image_url || '',
-          deeplink: productRel.deeplink || '#',
-          marketplace: productRel.marketplace,
-          productId: productRel.product_id,
-        } : undefined,
+        products,
       }
     })
   } catch (error: any) {

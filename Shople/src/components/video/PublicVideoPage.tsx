@@ -129,19 +129,27 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
               <p className="text-sm text-white/60 whitespace-pre-line mb-6">{video.description}</p>
             )}
 
-            {video.product && (
-              <div className="mb-6">
-                <ProductCard
-                  title={video.product.title}
-                  price={video.product.price ?? ''}
-                  imageUrl={video.product.imageUrl ?? ''}
-                  deeplink={video.product.deeplink ?? '#'}
-                  marketplace={(video.product.marketplace as any) ?? null}
-                  productId={video.product.productId ?? null}
-                  videoId={video.id}
-                  onBuy={() => trackEvent(video.id, 'product_clicked', video.product?.id)}
-                  showButton
-                />
+            {video.products.length > 0 && (
+              <div className="mb-6 space-y-2">
+                {video.products.length > 1 && (
+                  <p className="text-xs text-white/35">
+                    {video.products.length} товара в этом видео
+                  </p>
+                )}
+                {video.products.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    title={item.title}
+                    price={item.price ?? ''}
+                    imageUrl={item.imageUrl ?? ''}
+                    deeplink={item.deeplink ?? '#'}
+                    marketplace={(item.marketplace as any) ?? null}
+                    productId={item.productId ?? null}
+                    videoId={video.id}
+                    onBuy={() => trackEvent(video.id, 'product_clicked', item.id)}
+                    showButton
+                  />
+                ))}
               </div>
             )}
 
