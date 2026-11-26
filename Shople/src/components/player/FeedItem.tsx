@@ -263,7 +263,7 @@ export default function FeedItem(props: FeedItemProps) {
               ? 'inset-x-0 bottom-0 max-h-[72vh] rounded-t-3xl bg-black/90 backdrop-blur-2xl border-t border-white/10 p-3'
               : 'hidden'
           }
-          md:block md:inset-auto md:right-4 md:top-4 md:max-h-[calc(100vh-2rem)] md:w-full md:max-w-[320px] md:rounded-none md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none`}
+          md:flex md:inset-auto md:right-4 md:top-4 md:max-h-[calc(100vh-2rem)] md:w-full md:max-w-[320px] md:rounded-none md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none`}
       >
         {/* Закрыть лист — только на мобильных */}
         <div className="flex justify-end md:hidden">
