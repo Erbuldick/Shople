@@ -24,7 +24,7 @@ export default function NavContainer({ children, user }: NavContainerProps) {
         {/* Единственная боковая панель (desktop) */}
         <AppSidebar user={user} onLogout={handleLogout} />
 
-        <main className="flex-1 min-w-0 pb-16 lg:pb-0">{children}</main>
+        <main className="flex-1 min-w-0 pb-16 lg:pb-0 lg:pl-3">{children}</main>
       </div>
 
       {/* Мобильная навигация */}

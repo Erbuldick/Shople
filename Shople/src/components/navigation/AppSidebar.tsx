@@ -62,7 +62,7 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
 
   return (
     <aside
-      className={`hidden lg:flex flex-col flex-shrink-0 sticky top-0 h-screen transition-[width] duration-300 ${
+      className={`hidden lg:flex flex-col flex-shrink-0 sticky top-3 ml-3 mb-3 h-[calc(100vh-1.5rem)] rounded-3xl overflow-hidden bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40 transition-[width] duration-300 ${
         isCollapsed ? 'w-[72px]' : 'w-[248px]'
       }`}
     >
