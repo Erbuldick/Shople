@@ -45,7 +45,6 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       id,
       title,
       description,
-      category,
       thumbnail_url,
       hls_url,
       erid_token,

@@ -47,7 +47,7 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="ru" className="dark" suppressHydrationWarning>
+    <html lang="ru" className="dark" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body
         className={`${dmSans.variable} ${manrope.variable} antialiased`}
         suppressHydrationWarning
