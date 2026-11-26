@@ -41,14 +41,12 @@ export default function PublicFeed({ items }: PublicFeedProps) {
   }
 
   return (
-    <div className="h-screen overflow-y-auto bg-black" style={{ scrollSnapType: 'y mandatory' }}>
-      <Suspense fallback={<LoadingPlaceholder />}>
-        <LazyFeedContent
-          items={items}
-          activeIndex={activeIndex}
-          setActiveIndex={setActiveIndex}
-        />
-      </Suspense>
-    </div>
+    <Suspense fallback={<LoadingPlaceholder />}>
+      <LazyFeedContent
+        items={items}
+        activeIndex={activeIndex}
+        setActiveIndex={setActiveIndex}
+      />
+    </Suspense>
   )
 }

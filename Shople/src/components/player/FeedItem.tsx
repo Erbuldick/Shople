@@ -16,6 +16,10 @@ interface FeedItemProps extends FeedItemData {
   isActive: boolean
   onVisible: () => void
   onHidden: () => void
+  onPrev?: () => void
+  onNext?: () => void
+  canPrev?: boolean
+  canNext?: boolean
 }
 
 type TabType = 'products' | 'comments'
@@ -27,6 +31,10 @@ export default function FeedItem(props: FeedItemProps) {
     isActive,
     onVisible,
     onHidden,
+    onPrev,
+    onNext,
+    canPrev = false,
+    canNext = false,
     authorName,
     authorAvatar,
     authorId,
@@ -199,6 +207,10 @@ export default function FeedItem(props: FeedItemProps) {
             onLike={handleLike}
             onSave={handleSave}
             onShare={handleShare}
+            onPrev={onPrev}
+            onNext={onNext}
+            canPrev={canPrev}
+            canNext={canNext}
           />
         </div>
       </div>

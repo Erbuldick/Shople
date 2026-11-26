@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useCallback } from 'react'
 import FeedItem from './FeedItem'
 import { trackEvent } from '@/lib/analytics'
 import { registerView } from '@/lib/api/views'
@@ -34,10 +34,22 @@ export default function PublicFeedContent({
     return () => container.removeEventListener('scroll', handleScroll)
   }, [setActiveIndex])
 
+  const scrollToIndex = useCallback(
+    (index: number) => {
+      const container = containerRef.current
+      if (!container) return
+      if (index < 0 || index >= items.length) return
+
+      container.scrollTo({ top: index * container.clientHeight, behavior: 'smooth' })
+      setActiveIndex(index)
+    },
+    [items.length, setActiveIndex]
+  )
+
   return (
     <div
       ref={containerRef}
-      className="w-full h-full overflow-y-auto bg-black"
+      className="w-full h-screen overflow-y-auto bg-black"
       style={{ scrollSnapType: 'y mandatory' }}
     >
       {items.map((item, index) => (
@@ -54,6 +66,10 @@ export default function PublicFeedContent({
               setActiveIndex(index)
             }}
             onHidden={() => {}}
+            onPrev={() => scrollToIndex(index - 1)}
+            onNext={() => scrollToIndex(index + 1)}
+            canPrev={index > 0}
+            canNext={index < items.length - 1}
           />
         </div>
       ))}

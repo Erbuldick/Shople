@@ -71,7 +71,9 @@ export default function ProductCard({
           <h3 className="text-white/90 font-medium text-xs leading-snug line-clamp-2 mb-1">
             {title}
           </h3>
-          <p className="text-[var(--accent)] font-semibold text-sm">{price}</p>
+          {price ? (
+            <p className="text-[var(--accent)] font-semibold text-sm">{price}</p>
+          ) : null}
         </div>
 
         {/* Buy button */}

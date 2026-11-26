@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchCreatorStats, fetchLatestVideos } from "@/lib/api/creator";
 import { categoryLabel } from "@/lib/categories";
+import VideoThumb from "@/components/profile/VideoThumb";
 
 export const metadata: Metadata = {
   title: "Дашборд — Личный кабинет",
@@ -67,47 +68,36 @@ export default async function ProfileDashboard() {
           </Link>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           {latest.map((video) => {
             const status = statusLabels[video.status] ?? statusLabels.draft;
             const category = categoryLabel(video.category);
 
             return (
-              <div
-                key={video.id}
-                className="flex items-center gap-4 bg-[#222] rounded-2xl p-3 hover:bg-white/5 transition-colors"
-              >
-                <div className="w-10 h-[71px] rounded-xl bg-[var(--surface-overlay)] overflow-hidden flex-shrink-0">
-                  {video.thumbnail_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={video.thumbnail_url}
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="w-full h-full flex items-center justify-center text-white/20 text-lg font-bold">
-                      {video.title[0]?.toUpperCase() ?? "🎬"}
-                    </span>
-                  )}
+              <div key={video.id} className="bg-[#222] rounded-2xl overflow-hidden">
+                <div className="relative" style={{ aspectRatio: '9 / 16' }}>
+                  <VideoThumb
+                    src={video.hls_url}
+                    poster={video.thumbnail_url}
+                    title={video.title}
+                    hoverPlay
+                  />
+
+                  <span
+                    className={`absolute top-2 left-2 text-[11px] font-medium px-2.5 py-1 rounded-full backdrop-blur-sm ${status.cls}`}
+                  >
+                    {status.label}
+                  </span>
+
+                  <span className="absolute bottom-2 right-2 text-[11px] text-white/80 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-full">
+                    {formatNumber(video.view_count)} 👁
+                  </span>
                 </div>
 
-                <div className="flex-1 min-w-0">
-                  <p className="text-white/90 text-sm font-medium truncate">{video.title}</p>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-white/35">
-                    <span>{formatNumber(video.view_count)} просмотров</span>
-                    {category && (
-                      <>
-                        <span>·</span>
-                        <span>{category}</span>
-                      </>
-                    )}
-                  </div>
+                <div className="p-3">
+                  <p className="text-white/90 text-sm font-medium line-clamp-2">{video.title}</p>
+                  {category && <p className="text-xs text-white/35 mt-1">{category}</p>}
                 </div>
-
-                <span className={`text-[11px] px-2.5 py-1 rounded-full flex-shrink-0 ${status.cls}`}>
-                  {status.label}
-                </span>
               </div>
             );
           })}

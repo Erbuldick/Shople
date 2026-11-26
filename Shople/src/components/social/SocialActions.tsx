@@ -12,6 +12,11 @@ interface SocialActionsProps {
   onLike?: (videoId: string, liked: boolean) => void
   onSave?: (videoId: string, saved: boolean) => void
   onShare?: (videoId: string) => void
+  /** Переключение на предыдущее / следующее видео */
+  onPrev?: () => void
+  onNext?: () => void
+  canPrev?: boolean
+  canNext?: boolean
   /** vertical (по умолчанию, для ленты) или horizontal (для страницы видео) */
   orientation?: 'vertical' | 'horizontal'
 }
@@ -26,6 +31,10 @@ export default function SocialActions({
   onLike,
   onSave,
   onShare,
+  onPrev,
+  onNext,
+  canPrev = false,
+  canNext = false,
   orientation = 'vertical',
 }: SocialActionsProps) {
   const [liked, setLiked] = useState(isLiked)
@@ -222,24 +231,32 @@ export default function SocialActions({
       </button>
 
       {/* Navigation arrows */}
-      <div className="flex flex-col gap-4">
-        <button
-          className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors"
-          aria-label="Предыдущее видео"
-        >
-          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 15l7-7 7 7" />
-          </svg>
-        </button>
-        <button
-          className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors"
-          aria-label="Следующее видео"
-        >
-          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-      </div>
+      {(onPrev || onNext) && (
+        <div className="flex flex-col gap-4">
+          <button
+            onClick={onPrev}
+            disabled={!canPrev || !onPrev}
+            className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-white/10"
+            aria-label="Предыдущее видео"
+            title="Предыдущее видео"
+          >
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 15l7-7 7 7" />
+            </svg>
+          </button>
+          <button
+            onClick={onNext}
+            disabled={!canNext || !onNext}
+            className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-white/10"
+            aria-label="Следующее видео"
+            title="Следующее видео"
+          >
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   )
 }

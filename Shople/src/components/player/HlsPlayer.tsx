@@ -23,8 +23,65 @@ export default function HlsPlayer({
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
   const [isPlaying, setIsPlaying] = useState(true)
-  const [isMuted, setIsMuted] = useState(true)
+  // По умолчанию пробуем играть СО ЗВУКОМ; если браузер запретит — уйдём в muted
+  const [isMuted, setIsMuted] = useState(false)
   const [showPlayBtn, setShowPlayBtn] = useState(false)
+
+  /**
+   * Пытается запустить видео со звуком.
+   * Если браузер блокирует автоплей со звуком — переключаемся на muted.
+   */
+  const tryPlay = useCallback(async () => {
+    const video = videoRef.current
+    if (!video) return
+
+    try {
+      video.muted = false
+      await video.play()
+      setIsMuted(false)
+      setIsPlaying(true)
+      setShowPlayBtn(false)
+      return
+    } catch {
+      // Браузер запретил звук при автоплее — играем без звука
+    }
+
+    try {
+      video.muted = true
+      setIsMuted(true)
+      await video.play()
+      setIsPlaying(true)
+      setShowPlayBtn(false)
+    } catch {
+      setIsPlaying(false)
+      setShowPlayBtn(true)
+    }
+  }, [])
+
+  // После первого взаимодействия со страницей включаем звук
+  useEffect(() => {
+    if (!isMuted) return
+
+    const unmute = () => {
+      const video = videoRef.current
+      if (!video) return
+      video.muted = false
+      setIsMuted(false)
+      if (video.paused) {
+        video.play().catch(() => {})
+      }
+      document.removeEventListener('pointerdown', unmute)
+      document.removeEventListener('keydown', unmute)
+    }
+
+    document.addEventListener('pointerdown', unmute)
+    document.addEventListener('keydown', unmute)
+
+    return () => {
+      document.removeEventListener('pointerdown', unmute)
+      document.removeEventListener('keydown', unmute)
+    }
+  }, [isMuted])
 
   const toggleMute = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
@@ -34,34 +91,29 @@ export default function HlsPlayer({
     setIsMuted(video.muted)
   }, [])
 
-  const handleTogglePlay = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation()
-    const video = videoRef.current
-    if (!video) return
+  const handleTogglePlay = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation()
+      const video = videoRef.current
+      if (!video) return
 
-    if (video.paused) {
-      video.play()
-      setIsPlaying(true)
-      setShowPlayBtn(false)
-      onPlay?.()
-    } else {
-      video.pause()
-      setIsPlaying(false)
-      setShowPlayBtn(true)
-      onPause?.()
-    }
-  }, [onPlay, onPause])
+      if (video.paused) {
+        tryPlay()
+        onPlay?.()
+      } else {
+        video.pause()
+        setIsPlaying(false)
+        setShowPlayBtn(true)
+        onPause?.()
+      }
+    },
+    [onPlay, onPause, tryPlay]
+  )
 
   const { ref: containerRef, isVisible } = useVideoVisibility(
     () => {
-      const video = videoRef.current
-      if (video && isActive) {
-        video.play().catch(() => {
-          setIsPlaying(false)
-          setShowPlayBtn(true)
-        })
-        setIsPlaying(true)
-        setShowPlayBtn(false)
+      if (isActive) {
+        tryPlay()
         onPlay?.()
       }
     },
@@ -85,7 +137,6 @@ export default function HlsPlayer({
       hlsRef.current = null
     }
 
-    // Определяем тип источника:
     // - .m3u8             → HLS через hls.js (или нативно в Safari)
     // - остальное (.mp4…) → прямой src, hls.js не нужен
     const isHlsSource = hlsUrl.endsWith('.m3u8')
@@ -102,10 +153,7 @@ export default function HlsPlayer({
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (isVisible && isActive) {
-          video.play().catch(() => {
-            setIsPlaying(false)
-            setShowPlayBtn(true)
-          })
+          tryPlay()
         }
       })
 
@@ -125,21 +173,16 @@ export default function HlsPlayer({
         }
       })
     } else {
-      // MP4 / нативный HLS (Safari) — обычный src
       video.src = hlsUrl
     }
 
     const handleLoadedData = () => {
       if (autoPlay || (isVisible && isActive)) {
-        video.play().catch(() => {
-          setIsPlaying(false)
-          setShowPlayBtn(true)
-        })
+        tryPlay()
       }
     }
 
     // Источник истины — события самого <video>, а не наши догадки.
-    // Иначе кнопка Play висит поверх уже играющего видео.
     const handlePlaying = () => {
       setIsPlaying(true)
       setShowPlayBtn(false)
@@ -172,7 +215,7 @@ export default function HlsPlayer({
         hlsRef.current = null
       }
     }
-  }, [hlsUrl, isVisible, isActive, onPlay, onPause, autoPlay])
+  }, [hlsUrl, isVisible, isActive, autoPlay, tryPlay])
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-black">
@@ -205,7 +248,7 @@ export default function HlsPlayer({
       <button
         onClick={toggleMute}
         className="absolute top-3 right-3 w-10 h-10 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white/70 hover:text-white transition-colors"
-        aria-label={isMuted ? 'Unmute' : 'Mute'}
+        aria-label={isMuted ? 'Включить звук' : 'Выключить звук'}
       >
         {isMuted ? (
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

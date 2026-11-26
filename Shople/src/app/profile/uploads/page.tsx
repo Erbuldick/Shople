@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef } from 'react'
 import { VIDEO_CATEGORIES } from '@/lib/categories'
+import Select from '@/components/ui/Select'
 
 interface UploadResponse {
   success?: boolean
@@ -32,7 +33,6 @@ const MARKETPLACES: Record<Marketplace, { name: string; color: string }> = {
 export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<File | null>(null)
-  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [productLinks, setProductLinks] = useState<string[]>([''])
   const [category, setCategory] = useState('')
@@ -120,8 +120,8 @@ export default function UploadPage() {
       setError('Пожалуйста, выберите видеофайл')
       return
     }
-    if (!title.trim()) {
-      setError('Пожалуйста, введите название видео')
+    if (!description.trim()) {
+      setError('Добавьте описание видео')
       return
     }
 
@@ -134,7 +134,7 @@ export default function UploadPage() {
     try {
       const formData = new FormData()
       formData.append('video', file)
-      formData.append('title', title.trim())
+      // Название видео берётся из описания на сервере — поле «Название» убрано
       if (description.trim()) formData.append('description', description.trim())
       // До 5 товаров: повторяющийся ключ productUrl читается на сервере через getAll
       productLinks
@@ -182,7 +182,7 @@ export default function UploadPage() {
       setUploading(false)
       setProgress(0)
     }
-  }, [file, title, description, productLinks, category])
+  }, [file, description, productLinks, category])
 
   const formatFileSize = (bytes: number): string => {
     return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
@@ -312,26 +312,10 @@ export default function UploadPage() {
 
           <div className="fade-divider" />
 
-          {/* Название */}
-          <div>
-            <label htmlFor="title" className="block text-sm font-medium text-white/50 mb-2">
-              Название <span className="text-red-400">*</span>
-            </label>
-            <input
-              id="title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="fade-input w-full"
-              placeholder="Например: Обзор наушников Sony"
-              disabled={uploading}
-            />
-          </div>
-
-          {/* Описание */}
+          {/* Описание — обязательно; название формируется из него на сервере */}
           <div>
             <label htmlFor="description" className="block text-sm font-medium text-white/50 mb-2">
-              Описание
+              Описание <span className="text-red-400">*</span>
             </label>
             <textarea
               id="description"
@@ -339,7 +323,8 @@ export default function UploadPage() {
               onChange={(e) => setDescription(e.target.value)}
               className="fade-input w-full resize-none"
               rows={3}
-              placeholder="Краткое описание видео..."
+              maxLength={2000}
+              placeholder="Опишите видео (этот текст будет названием видео)"
               disabled={uploading}
             />
           </div>
@@ -408,20 +393,18 @@ export default function UploadPage() {
             <label htmlFor="category" className="block text-sm font-medium text-white/50 mb-2">
               Категория
             </label>
-            <select
+            <Select
               id="category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="fade-input w-full"
+              onChange={setCategory}
+              options={[
+                { value: '', label: 'Без категории' },
+                ...VIDEO_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
+              ]}
               disabled={uploading}
-            >
-              <option value="">Без категории</option>
-              {VIDEO_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              placeholder="Без категории"
+              ariaLabel="Выбор категории видео"
+            />
           </div>
 
           {/* Кнопка отправки / Прогресс бар */}
@@ -441,7 +424,7 @@ export default function UploadPage() {
             <button
               type="submit"
               className="fade-button w-full disabled:opacity-50"
-              disabled={!file || !title.trim()}
+              disabled={!file || !description.trim()}
             >
               Загрузить
             </button>

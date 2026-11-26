@@ -18,6 +18,13 @@ const UPLOAD_LIMIT = 10            // загрузок
 const UPLOAD_WINDOW_MS = 60 * 60 * 1000 // в час
 const MAX_PRODUCTS = 5            // товаров на одно видео
 
+const MARKETPLACE_LABELS: Record<Marketplace, string> = {
+  wb: 'Wildberries',
+  ozon: 'Ozon',
+  yandex: 'Яндекс Маркет',
+  kaspi: 'Kaspi',
+}
+
 const ALLOWED_MIME = [
   'video/mp4',
   'video/quicktime',
@@ -32,19 +39,27 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData()
 
     const file = formData.get('video') as File | null
-    const title = (formData.get('title') as string | null)?.trim()
+    const rawTitle = (formData.get('title') as string | null)?.trim()
     const description = (formData.get('description') as string | null)?.trim() || null
     const marketplaceRaw = (formData.get('marketplace') as string | null)?.trim() || null
     const categoryRaw = (formData.get('category') as string | null)?.trim() || null
     const category = categoryRaw && isKnownCategory(categoryRaw) ? categoryRaw : null
 
     // --- Валидация входа ---
-    if (!file || !title) {
+    if (!file) {
+      return NextResponse.json({ error: 'Не приложен файл видео' }, { status: 400 })
+    }
+
+    if (!rawTitle && !description) {
       return NextResponse.json(
-        { error: 'Не указан файл или название' },
+        { error: 'Добавьте описание видео' },
         { status: 400 }
       )
     }
+
+    // Название видео больше не вводится в форме:
+    // берём из описания (первые 100 символов) либо дефолт
+    const title = (rawTitle || description || 'Видео').slice(0, 100)
 
     if (title.length > 200) {
       return NextResponse.json(
@@ -192,7 +207,8 @@ export async function POST(req: NextRequest) {
             .insert({
               marketplace,
               product_id: productId,
-              title,
+              // Название видео больше не подставляем: у товара своё имя
+              title: `${MARKETPLACE_LABELS[marketplace]} · ${productId}`,
               deeplink: link,
             })
             .select('id')

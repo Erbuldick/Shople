@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import VideoPreviewModal from './VideoPreviewModal'
 import VideoEditModal from './VideoEditModal'
+import VideoThumb from './VideoThumb'
 import { categoryLabel } from '@/lib/categories'
 import type { MyVideo } from '@/lib/api/creator'
 
@@ -85,24 +86,16 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
         {/* Превью 9/16 */}
         <button
           onClick={() => setPreviewOpen(true)}
-          className="relative block w-full bg-[var(--surface-overlay)]"
+          className="relative block w-full bg-[var(--surface-overlay)] group/preview"
           style={{ aspectRatio: '9 / 16' }}
           aria-label={`Смотреть «${video.title}»`}
         >
-          {video.thumbnail_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={video.thumbnail_url}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-          ) : (
-            <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[var(--accent)]/15 to-purple-500/15">
-              <span className="text-4xl font-bold text-white/20">
-                {video.title[0]?.toUpperCase() ?? '🎬'}
-              </span>
-            </span>
-          )}
+          <VideoThumb
+            src={video.hls_url}
+            poster={video.thumbnail_url}
+            title={video.title}
+            hoverPlay
+          />
 
           {/* Статус */}
           <span
