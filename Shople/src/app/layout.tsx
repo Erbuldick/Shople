@@ -40,9 +40,20 @@ export default async function RootLayout({
     if (supabase) {
       const { data: { user: authUser } } = await supabase.auth.getUser()
       if (authUser) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('display_name, username')
+          .eq('id', authUser.id)
+          .maybeSingle()
+
         user = {
-          name: authUser.user_metadata.display_name || authUser.email?.split('@')[0] || 'Пользователь',
+          name:
+            profile?.display_name ||
+            authUser.user_metadata.display_name ||
+            authUser.email?.split('@')[0] ||
+            'Пользователь',
           id: authUser.id,
+          username: profile?.username ?? null,
         }
       }
     }

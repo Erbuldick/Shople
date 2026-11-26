@@ -22,6 +22,7 @@ export interface PublicVideo {
   createdAt: string
   authorId: string | null
   authorName: string | null
+  authorUsername: string | null
   authorAvatar: string | null
   likeCount: number
   saveCount: number
@@ -54,7 +55,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
       view_count,
       created_at,
       creator_id,
-      profiles (display_name, avatar_url),
+      profiles (display_name, username, avatar_url),
       video_products (
         position,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
@@ -112,6 +113,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
     createdAt: data.created_at,
     authorId: data.creator_id ?? null,
     authorName: profile?.display_name ?? null,
+    authorUsername: profile?.username ?? null,
     authorAvatar: profile?.avatar_url ?? null,
     likeCount: likes.count ?? 0,
     saveCount: saves.count ?? 0,

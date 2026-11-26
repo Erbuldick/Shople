@@ -36,6 +36,7 @@ export default function FeedItem(props: FeedItemProps) {
     canPrev = false,
     canNext = false,
     authorName,
+    authorUsername,
     authorAvatar,
     authorId,
     title,
@@ -296,7 +297,7 @@ export default function FeedItem(props: FeedItemProps) {
               <div className="flex-1 min-w-0">
                 <h3 className="text-white font-semibold text-sm truncate">{authorName}</h3>
                 <p className="text-white/40 text-xs">
-                  @{authorName?.toLowerCase().replace(/\s+/g, '_') || 'anonymous'}
+                  @{authorUsername || authorName?.toLowerCase().replace(/\s+/g, '_') || 'anonymous'}
                 </p>
               </div>
               {authorId && !isOwnProfile && (

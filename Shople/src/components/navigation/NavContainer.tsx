@@ -6,7 +6,7 @@ import BottomBar from './BottomBar'
 
 interface NavContainerProps {
   children: React.ReactNode
-  user: { name: string; id: string } | null
+  user: { name: string; id: string; username?: string | null } | null
 }
 
 // Полноэкранные страницы-ленты: у них своя прокрутка,

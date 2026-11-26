@@ -21,6 +21,7 @@ export default async function AuthorProfilePage({
     .select(`
       id,
       display_name,
+      username,
       avatar_url,
       bio,
       videos (
@@ -78,6 +79,9 @@ export default async function AuthorProfilePage({
             <h1 className="text-4xl text-white mb-2">
               {profile.display_name || 'Анонимный автор'}
             </h1>
+            {profile.username && (
+              <p className="text-white/40 text-sm mb-1">@{profile.username}</p>
+            )}
             {profile.bio && (
               <p className="text-white/50 max-w-xl">{profile.bio}</p>
             )}

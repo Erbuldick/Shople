@@ -15,7 +15,7 @@ import {
 import { ChevronLeftIcon, LogoutIcon, UploadIcon } from './icons'
 
 interface AppSidebarProps {
-  user?: { name: string; id: string } | null
+  user?: { name: string; id: string; username?: string | null } | null
   onLogout?: () => void
 }
 
@@ -58,7 +58,7 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
   const activeHref = getActiveHref(pathname, getActiveItemsFor(pathname, allItems))
 
   const displayName = user?.name || 'Гость'
-  const handle = displayName.toLowerCase().replace(/\s+/g, '_')
+  const handle = user?.username || displayName.toLowerCase().replace(/\s+/g, '_')
 
   return (
     <aside

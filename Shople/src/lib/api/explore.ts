@@ -6,6 +6,7 @@ export interface ExploreVideo {
   title: string
   authorId: string | null
   authorName: string | null
+  authorUsername: string | null
   category: string | null
   thumbnailUrl: string | null
   hlsUrl: string | null
@@ -45,7 +46,7 @@ export async function fetchExploreData(): Promise<ExploreData> {
       hls_url,
       view_count,
       creator_id,
-      profiles (display_name),
+      profiles (display_name, username),
       video_products (
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
@@ -70,6 +71,7 @@ export async function fetchExploreData(): Promise<ExploreData> {
       title: row.title,
       authorId: row.creator_id ?? null,
       authorName: profile?.display_name ?? null,
+      authorUsername: profile?.username ?? null,
       category: row.category ?? null,
       thumbnailUrl: row.thumbnail_url ?? null,
       hlsUrl: row.hls_url ?? null,

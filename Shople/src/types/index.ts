@@ -83,6 +83,7 @@ export interface FeedItemData {
   description?: string | null
   eridToken?: string | null
   authorName?: string | null
+  authorUsername?: string | null
   authorAvatar?: string | null
   authorId?: string | null
   viewCount?: number | null

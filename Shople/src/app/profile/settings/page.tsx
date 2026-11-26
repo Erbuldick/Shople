@@ -16,12 +16,19 @@ type FormStatus = "idle" | "saving" | "success" | "error";
 function ProfileSection({
   onSave,
 }: {
-  onSave: (data: { displayName: string; email: string; bio: string }) => Promise<void>;
+  onSave: (data: {
+    displayName: string;
+    username: string;
+    email: string;
+    bio: string;
+  }) => Promise<void>;
 }) {
   const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Подтягиваем текущие данные профиля
   useEffect(() => {
@@ -38,12 +45,13 @@ function ProfileSection({
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("display_name, bio")
+        .select("display_name, username, bio")
         .eq("id", user.id)
         .maybeSingle();
 
       if (!alive) return;
       if (profile?.display_name) setDisplayName(profile.display_name);
+      if (profile?.username) setUsername(profile.username);
       if (profile?.bio) setBio(profile.bio);
     })();
     return () => {
@@ -53,13 +61,15 @@ function ProfileSection({
 
   const handleSave = async () => {
     setStatus("saving");
+    setErrorMessage(null);
     try {
-      await onSave({ displayName, email, bio });
+      await onSave({ displayName, username, email, bio });
       setStatus("success");
       setTimeout(() => setStatus("idle"), 2000);
-    } catch {
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : "Не удалось сохранить");
       setStatus("error");
-      setTimeout(() => setStatus("idle"), 3000);
+      setTimeout(() => setStatus("idle"), 5000);
     }
   };
 
@@ -87,6 +97,36 @@ function ProfileSection({
           />
           <p id="displayName-hint" className="text-white/30 text-xs mt-1.5">
             Как вас будут видеть подписчики
+          </p>
+        </div>
+
+        {/* Никнейм (@username) */}
+        <div>
+          <label
+            htmlFor="username"
+            className="block text-sm text-white/60 mb-2 font-medium"
+          >
+            Никнейм
+          </label>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40 select-none">
+              @
+            </span>
+            <input
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) =>
+                setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
+              }
+              placeholder="nickname"
+              maxLength={30}
+              className="fade-input w-full pl-9"
+              aria-describedby="username-hint"
+            />
+          </div>
+          <p id="username-hint" className="text-white/30 text-xs mt-1.5">
+            Уникальный ник: латиница, цифры и _, от 3 до 30 символов
           </p>
         </div>
 
@@ -206,6 +246,12 @@ function ProfileSection({
               <span>Сохранить</span>
             )}
           </button>
+
+          {errorMessage && (
+            <p className="mt-2 text-xs text-red-400 bg-red-500/10 rounded-lg px-3 py-2">
+              {errorMessage}
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -665,6 +711,7 @@ export default function ProfileSettings() {
 
   const handleProfileSave = async (data: {
     displayName: string;
+    username: string;
     email: string;
     bio: string;
   }) => {
@@ -676,15 +723,27 @@ export default function ProfileSettings() {
     } = await supabase.auth.getUser();
     if (!user) throw new Error("Не авторизован");
 
+    // Валидация ника (дублируется CHECK-ом в БД)
+    const username = data.username.trim().toLowerCase();
+    if (username && !/^[a-z0-9_]{3,30}$/.test(username)) {
+      throw new Error("Ник: 3–30 символов, только латиница, цифры и _");
+    }
+
     const { error } = await supabase
       .from("profiles")
       .update({
         display_name: data.displayName.trim() || null,
+        username: username || null,
         bio: data.bio.trim() || null,
       })
       .eq("id", user.id);
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.code === "23505") {
+        throw new Error("Этот никнейм уже занят");
+      }
+      throw new Error(error.message);
+    }
   };
 
   const handlePasswordChange = async (data: {

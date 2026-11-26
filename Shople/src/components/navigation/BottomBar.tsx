@@ -6,7 +6,7 @@ import { PUBLIC_ITEMS, UPLOAD_ITEM, FOLLOWING_ITEM, getActiveHref, type NavItem 
 import { UserIcon, LoginIcon } from './icons'
 
 interface BottomBarProps {
-  user?: { name: string; id: string }
+  user?: { name: string; id: string; username?: string | null }
 }
 
 export default function BottomBar({ user }: BottomBarProps) {

@@ -51,7 +51,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       view_count,
       creator_id,
       created_at,
-      profiles (display_name, avatar_url),
+      profiles (display_name, username, avatar_url),
       video_products (
         position,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
@@ -97,6 +97,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       viewCount: row.view_count,
       authorId: row.creator_id,
       authorName: profile?.display_name ?? null,
+      authorUsername: profile?.username ?? null,
       authorAvatar: profile?.avatar_url ?? null,
       products,
     } as FeedItemData
