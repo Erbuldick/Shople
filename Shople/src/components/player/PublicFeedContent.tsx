@@ -49,13 +49,13 @@ export default function PublicFeedContent({
   return (
     <div
       ref={containerRef}
-      className="w-full h-screen overflow-y-auto bg-black"
+      className="w-full h-[100dvh] lg:h-full overflow-y-auto bg-black"
       style={{ scrollSnapType: 'y mandatory' }}
     >
       {items.map((item, index) => (
         <div
           key={item.id}
-          className="relative w-full h-screen snap-start snap-always"
+          className="relative w-full h-[100dvh] lg:h-full snap-start snap-always"
         >
           <FeedItem
             {...item}

@@ -24,7 +24,12 @@ export default function NavContainer({ children, user }: NavContainerProps) {
         {/* Единственная боковая панель (desktop) */}
         <AppSidebar user={user} onLogout={handleLogout} />
 
-        <main className="flex-1 min-w-0 pb-16 lg:pb-0 lg:pl-3">{children}</main>
+        {/* Правая панель — та же плавающая карточка, что и сайдбар */}
+        <main className="flex-1 min-w-0 pb-16 lg:pb-0 lg:py-3 lg:pr-3 lg:pl-3">
+          <div className="lg:h-[calc(100vh-1.5rem)] lg:overflow-y-auto lg:rounded-3xl lg:bg-white/[0.04] lg:backdrop-blur-xl lg:border lg:border-white/[0.06] lg:shadow-2xl lg:shadow-black/40">
+            {children}
+          </div>
+        </main>
       </div>
 
       {/* Мобильная навигация */}

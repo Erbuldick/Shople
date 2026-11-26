@@ -5,7 +5,7 @@ export default async function TrendingPage() {
   const items = await fetchFeedVideos({ sort: 'trending' })
 
   return (
-    <div className="h-screen overflow-hidden bg-[var(--background)]">
+    <div className="h-[100dvh] lg:h-full overflow-hidden bg-[var(--background)]">
       <PublicFeed items={items} />
     </div>
   )
