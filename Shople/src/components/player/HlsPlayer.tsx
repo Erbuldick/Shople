@@ -138,16 +138,34 @@ export default function HlsPlayer({
       }
     }
 
+    // Источник истины — события самого <video>, а не наши догадки.
+    // Иначе кнопка Play висит поверх уже играющего видео.
+    const handlePlaying = () => {
+      setIsPlaying(true)
+      setShowPlayBtn(false)
+    }
+
+    const handlePause = () => {
+      setIsPlaying(false)
+      setShowPlayBtn(true)
+    }
+
     const handleEnded = () => {
       setIsPlaying(false)
       setShowPlayBtn(true)
     }
 
     video.addEventListener('loadeddata', handleLoadedData)
+    video.addEventListener('playing', handlePlaying)
+    video.addEventListener('play', handlePlaying)
+    video.addEventListener('pause', handlePause)
     video.addEventListener('ended', handleEnded)
 
     return () => {
       video.removeEventListener('loadeddata', handleLoadedData)
+      video.removeEventListener('playing', handlePlaying)
+      video.removeEventListener('play', handlePlaying)
+      video.removeEventListener('pause', handlePause)
       video.removeEventListener('ended', handleEnded)
       if (hlsRef.current) {
         hlsRef.current.destroy()
