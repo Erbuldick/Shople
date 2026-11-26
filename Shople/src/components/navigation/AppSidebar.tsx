@@ -52,7 +52,7 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
   const isCollapsed = mounted && collapsed
 
   const allItems = isLoggedIn
-    ? [...PUBLIC_ITEMS, ...ACCOUNT_ITEMS]
+    ? [...PUBLIC_ITEMS, FOLLOWING_ITEM, ...ACCOUNT_ITEMS]
     : [...PUBLIC_ITEMS, ...GUEST_ITEMS]
   // На публичном профиле автора (/profile/<uuid>) кабинет не подсвечиваем
   const activeHref = getActiveHref(pathname, getActiveItemsFor(pathname, allItems))
@@ -104,11 +104,9 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
               collapsed={isCollapsed}
             />
           ))}
-        </div>
 
-        {/* Подписки — только авторизованным */}
-        {isLoggedIn && (
-          <div className="mt-3 space-y-1">
+          {/* «Подписки» — тот же отступ, что и между остальными пунктами */}
+          {isLoggedIn && (
             <NavLink
               href={FOLLOWING_ITEM.href}
               label={FOLLOWING_ITEM.label}
@@ -116,8 +114,8 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
               active={activeHref === FOLLOWING_ITEM.href}
               collapsed={isCollapsed}
             />
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Отступ вместо разделительной линии */}
         {isLoggedIn && (
