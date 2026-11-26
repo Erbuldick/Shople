@@ -38,6 +38,7 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -82,13 +83,18 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
 
   return (
     <>
-      <div className="relative rounded-3xl overflow-hidden group" style={{ aspectRatio: '9 / 16' }}>
+      <div
+        className="relative rounded-3xl overflow-hidden group"
+        style={{ aspectRatio: '9 / 16' }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
         {/* Превью 9/16 — на весь кадр */}
         <VideoThumb
           src={video.hls_url}
           poster={video.thumbnail_url}
           title={video.title}
-          hoverPlay
+          playing={hovered}
         />
 
         {/* Клик по кадру открывает превью (кнопки поверх перехватывают клик) */}
