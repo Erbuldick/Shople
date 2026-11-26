@@ -17,6 +17,9 @@ interface UploadResponse {
 
 type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
 
+// Лимит файла — константа модуля (не пересоздаётся и не требует зависимостей в useCallback)
+const MAX_SIZE = 100 * 1024 * 1024
+
 const MARKETPLACES: Record<Marketplace, { name: string; color: string }> = {
   wb: { name: 'Wildberries', color: 'bg-purple-600' },
   ozon: { name: 'Ozon', color: 'bg-blue-600' },
@@ -38,7 +41,6 @@ export default function UploadPage() {
   const [error, setError] = useState<string | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const MAX_SIZE = 100 * 1024 * 1024 // 100 MB
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()

@@ -85,7 +85,7 @@ export default function FollowButton({
     } finally {
       setLoading(false)
     }
-  }, [authorId, following, loading])
+  }, [authorId, following, loading, router])
 
   // До определения пользователя кнопку не рендерим — избегаем мигания
   if (!ready || isSelf) return null

@@ -1,5 +1,7 @@
 # 📱 Shople — Shoppable Video Marketplace
 
+[![CI](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml/badge.svg)](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml)
+
 Video-first marketplace where each short vertical video (9:16) is linked to a marketplace product. Users watch videos → see product cards → click "Buy" → opens product in marketplace app (WB/Ozon/Yandex Market/Kaspi).
 
 ## 🚀 Quick Start
