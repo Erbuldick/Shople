@@ -43,7 +43,9 @@ export async function fetchFeedVideos(options?: { sort?: 'recent' | 'trending' }
             title,
             price,
             image_url,
-            deeplink
+            deeplink,
+            marketplace,
+            product_id
           )
         )
       `)
@@ -105,6 +107,8 @@ export async function fetchFeedVideos(options?: { sort?: 'recent' | 'trending' }
           price: `${productRel.price} ₽`,
           imageUrl: productRel.image_url || '',
           deeplink: productRel.deeplink || '#',
+          marketplace: productRel.marketplace,
+          productId: productRel.product_id,
         } : undefined,
       }
     })

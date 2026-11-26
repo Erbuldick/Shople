@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react'
 import Link from 'next/link'
 import type { ExploreData, ExploreVideo } from '@/lib/api/explore'
 import VideoPreviewModal from '@/components/profile/VideoPreviewModal'
+import { buildProductUrl, openProductUrl, isMobileUserAgent } from '@/lib/deeplink'
 
 export default function ExploreClient({ data }: { data: ExploreData }) {
   const [query, setQuery] = useState('')
@@ -163,20 +164,35 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                     {product.price && (
                       <p className="text-sm font-bold text-[var(--accent)] mb-2">{product.price}</p>
                     )}
-                    {product.deeplink ? (
-                      <a
-                        href={product.deeplink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block w-full text-center py-2 bg-[var(--accent)] text-white text-sm font-medium rounded-xl hover:bg-[var(--accent-hover)] transition-colors"
-                      >
-                        Купить
-                      </a>
-                    ) : (
-                      <span className="block w-full text-center py-2 bg-white/5 text-white/30 text-sm rounded-xl">
-                        Ссылка недоступна
-                      </span>
-                    )}
+                    {(() => {
+                      const url = buildProductUrl({
+                        deeplink: product.deeplink,
+                        marketplace: product.marketplace as any,
+                        productId: product.productId,
+                      })
+                      const hasLink = url !== '#'
+
+                      return hasLink ? (
+                        <a
+                          href={url}
+                          onClick={(e) => {
+                            // На мобильных universal link срабатывает при прямом переходе
+                            if (isMobileUserAgent()) return
+                            e.preventDefault()
+                            openProductUrl(url)
+                          }}
+                          target={isMobileUserAgent() ? undefined : '_blank'}
+                          rel="noopener noreferrer"
+                          className="block w-full text-center py-2 bg-[var(--accent)] text-white text-sm font-medium rounded-xl hover:bg-[var(--accent-hover)] transition-colors"
+                        >
+                          Купить
+                        </a>
+                      ) : (
+                        <span className="block w-full text-center py-2 bg-white/5 text-white/30 text-sm rounded-xl">
+                          Ссылка недоступна
+                        </span>
+                      )
+                    })()}
                   </div>
                 </div>
               ))}

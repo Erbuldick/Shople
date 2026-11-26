@@ -6,6 +6,8 @@ export interface PublicVideoProduct {
   price: string | null
   imageUrl: string | null
   deeplink: string | null
+  marketplace: string | null
+  productId: string | null
 }
 
 export interface PublicVideo {
@@ -54,7 +56,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
       creator_id,
       profiles (display_name, avatar_url),
       video_products (
-        products (id, title, price, image_url, deeplink)
+        products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
     .eq('id', id)
@@ -109,6 +111,8 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
           price: productRel.price != null ? `${productRel.price} ₽` : null,
           imageUrl: productRel.image_url ?? null,
           deeplink: productRel.deeplink ?? null,
+          marketplace: productRel.marketplace ?? null,
+          productId: productRel.product_id ?? null,
         }
       : undefined,
   }

@@ -18,6 +18,8 @@ export interface ExploreProduct {
   price: string | null
   imageUrl: string | null
   deeplink: string | null
+  marketplace: string | null
+  productId: string | null
 }
 
 export interface ExploreData {
@@ -45,7 +47,7 @@ export async function fetchExploreData(): Promise<ExploreData> {
       creator_id,
       profiles (display_name),
       video_products (
-        products (id, title, price, image_url, deeplink)
+        products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
     .eq('status', 'published')
@@ -85,6 +87,8 @@ export async function fetchExploreData(): Promise<ExploreData> {
           price: p.price != null ? `${p.price} ₽` : null,
           imageUrl: p.image_url ?? null,
           deeplink: p.deeplink ?? null,
+          marketplace: p.marketplace ?? null,
+          productId: p.product_id ?? null,
         })
       }
     }

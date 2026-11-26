@@ -276,7 +276,10 @@ export default function FeedItem(props: FeedItemProps) {
                   price={product.price}
                   imageUrl={product.imageUrl}
                   deeplink={product.deeplink}
-                  onBuy={() => trackEvent(videoId, 'product_clicked')}
+                  marketplace={product.marketplace ?? null}
+                  productId={product.productId ?? null}
+                  videoId={videoId}
+                  onBuy={() => trackEvent(videoId, 'product_clicked', product.id)}
                   showButton={true}
                 />
               ) : (

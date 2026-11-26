@@ -53,7 +53,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       created_at,
       profiles (display_name, avatar_url),
       video_products (
-        products (id, title, price, image_url, deeplink)
+        products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
     .eq('status', 'published')
@@ -90,6 +90,8 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
             price: `${productRel.price} ₽`,
             imageUrl: productRel.image_url || '',
             deeplink: productRel.deeplink || '#',
+            marketplace: productRel.marketplace ?? undefined,
+            productId: productRel.product_id ?? undefined,
           }
         : undefined,
     } as FeedItemData

@@ -136,7 +136,10 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
                   price={video.product.price ?? ''}
                   imageUrl={video.product.imageUrl ?? ''}
                   deeplink={video.product.deeplink ?? '#'}
-                  onBuy={() => trackEvent(video.id, 'product_clicked')}
+                  marketplace={(video.product.marketplace as any) ?? null}
+                  productId={video.product.productId ?? null}
+                  videoId={video.id}
+                  onBuy={() => trackEvent(video.id, 'product_clicked', video.product?.id)}
                   showButton
                 />
               </div>

@@ -87,5 +87,7 @@ export interface FeedItemData {
     price: string
     imageUrl: string
     deeplink: string
+    marketplace?: Marketplace
+    productId?: string
   }
 }
