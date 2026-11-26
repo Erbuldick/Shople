@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import FeedItem from './FeedItem'
 import { trackEvent } from '@/lib/analytics'
+import { registerView } from '@/lib/api/views'
 import type { FeedItemData } from '@/types'
 
 interface PublicFeedContentProps {
@@ -49,6 +50,7 @@ export default function PublicFeedContent({
             isActive={index === activeIndex}
             onVisible={() => {
               trackEvent(item.id, 'video_started')
+              registerView(item.id)
               setActiveIndex(index)
             }}
             onHidden={() => {}}

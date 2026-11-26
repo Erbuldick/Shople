@@ -7,12 +7,15 @@ import {
   type Marketplace,
 } from '@/lib/marketplace'
 import { isKnownCategory } from '@/lib/categories'
+import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024 // 100 MB (лимит Storage free tier 1 ГБ)
 const STORAGE_BUCKET = 'Videos'
+const UPLOAD_LIMIT = 10            // загрузок
+const UPLOAD_WINDOW_MS = 60 * 60 * 1000 // в час
 
 const ALLOWED_MIME = [
   'video/mp4',
@@ -84,6 +87,17 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    // --- Ограничение частоты загрузок ---
+    const limit = rateLimit(`upload:${user.id}`, UPLOAD_LIMIT, UPLOAD_WINDOW_MS)
+    if (!limit.allowed) {
+      return NextResponse.json(
+        {
+          error: `Слишком много загрузок. Попробуйте через ${Math.ceil(limit.retryAfterSec / 60)} мин. (лимит: ${UPLOAD_LIMIT} в час)`,
+        },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
+      )
     }
 
     // --- Загрузка файла в Storage: путь всегда <user_id>/<file> ---

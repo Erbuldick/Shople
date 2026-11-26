@@ -100,7 +100,7 @@ export async function DELETE(
   // Проверяем владельца явно, чтобы вернуть внятную ошибку
   const { data: existing } = await supabase
     .from('videos')
-    .select('id, creator_id')
+    .select('id, creator_id, hls_url')
     .eq('id', id)
     .maybeSingle()
 
@@ -123,6 +123,36 @@ export async function DELETE(
     return NextResponse.json({ error: error.message }, { status: 400 })
   }
 
-  // Файл в Storage не удаляем: очистка хранилища — отдельная задача (см. спек 0007)
-  return NextResponse.json({ success: true })
+  // Очищаем файл в Storage (best-effort: не блокируем удаление записи)
+  const storagePath = extractStoragePath(existing.hls_url)
+  if (storagePath) {
+    const { error: storageError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .remove([storagePath])
+
+    if (storageError) {
+      console.warn('Storage cleanup failed:', storageError.message)
+    }
+  }
+
+  return NextResponse.json({ success: true, storageCleaned: !!storagePath })
+}
+
+const STORAGE_BUCKET = 'Videos'
+const PUBLIC_MARKER = `/storage/v1/object/public/${STORAGE_BUCKET}/`
+
+/** Достаёт путь файла в bucket из публичного URL. null — если URL не наш. */
+function extractStoragePath(url: string | null): string | null {
+  if (!url) return null
+  const index = url.indexOf(PUBLIC_MARKER)
+  if (index === -1) return null
+
+  const rawPath = url.slice(index + PUBLIC_MARKER.length).split('?')[0]
+  if (!rawPath) return null
+
+  try {
+    return decodeURIComponent(rawPath)
+  } catch {
+    return rawPath
+  }
 }

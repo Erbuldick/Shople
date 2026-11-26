@@ -46,6 +46,10 @@ export async function postComment(videoId: string, text: string): Promise<Commen
   const supabase = createBrowserClient()
   if (!supabase) return null
 
+  // Валидация до отправки (дублируется CHECK-ом в БД)
+  const trimmed = text.trim()
+  if (trimmed.length === 0 || trimmed.length > 2000) return null
+
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
 
@@ -54,7 +58,7 @@ export async function postComment(videoId: string, text: string): Promise<Commen
     .insert({
       video_id: videoId,
       user_id: user.id,
-      text,
+      text: trimmed,
     })
     .select(`
       id,

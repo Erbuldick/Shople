@@ -328,29 +328,37 @@ export default function FeedItem(props: FeedItemProps) {
                 </div>
 
                 {/* Форма отправки */}
-                <div className="flex gap-2 pt-2 border-t border-white/10">
-                  <input
-                    type="text"
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault()
-                        handlePostComment()
-                      }
-                    }}
-                    placeholder="Написать комментарий..."
-                    className="flex-1 bg-white/5 text-white text-sm rounded-xl px-3 py-2 placeholder-white/30 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                    aria-label="Текст комментария"
-                  />
-                  <button
-                    onClick={handlePostComment}
-                    disabled={!commentText.trim()}
-                    className="px-3 py-2 bg-[var(--accent)] text-white text-sm rounded-xl disabled:opacity-30 hover:opacity-90 transition-opacity"
-                    aria-label="Отправить комментарий"
-                  >
-                    →
-                  </button>
+                <div className="pt-2 border-t border-white/10">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={commentText}
+                      onChange={(e) => setCommentText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          handlePostComment()
+                        }
+                      }}
+                      maxLength={2000}
+                      placeholder="Написать комментарий..."
+                      className="flex-1 bg-white/5 text-white text-sm rounded-xl px-3 py-2 placeholder-white/30 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                      aria-label="Текст комментария"
+                    />
+                    <button
+                      onClick={handlePostComment}
+                      disabled={!commentText.trim() || commentText.length > 2000}
+                      className="px-3 py-2 bg-[var(--accent)] text-white text-sm rounded-xl disabled:opacity-30 hover:opacity-90 transition-opacity"
+                      aria-label="Отправить комментарий"
+                    >
+                      →
+                    </button>
+                  </div>
+                  {commentText.length > 1800 && (
+                    <p className="mt-1 text-[11px] text-white/30 text-right">
+                      {commentText.length}/2000
+                    </p>
+                  )}
                 </div>
               </div>
             )}
