@@ -5,6 +5,7 @@ import Link from 'next/link'
 import type { ExploreData, ExploreVideo } from '@/lib/api/explore'
 import VideoPreviewModal from '@/components/profile/VideoPreviewModal'
 import { buildProductUrl, openProductUrl, isMobileUserAgent } from '@/lib/deeplink'
+import VideoThumb from '@/components/profile/VideoThumb'
 
 export default function ExploreClient({ data }: { data: ExploreData }) {
   const [query, setQuery] = useState('')
@@ -88,26 +89,15 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                   className="relative rounded-2xl overflow-hidden bg-[var(--surface-card)]"
                   style={{ aspectRatio: '9 / 16' }}
                 >
-                  {video.thumbnailUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={video.thumbnailUrl}
-                      alt=""
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[var(--accent)]/20 to-purple-500/20">
-                      <span className="text-4xl font-bold text-white/20">
-                        {video.title[0]?.toUpperCase() ?? '🎬'}
-                      </span>
-                    </span>
-                  )}
+                  <VideoThumb
+                    src={video.hlsUrl}
+                    poster={video.thumbnailUrl}
+                    title={video.title}
+                    hoverPlay
+                  />
 
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span className="w-12 h-12 rounded-full bg-white/15 backdrop-blur-sm flex items-center justify-center text-white">
-                      ▶
-                    </span>
-                  </span>
+                  {/* Верхнее затемнение — для читаемости бейджей */}
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 to-transparent" />
 
                   <span className="absolute bottom-2 right-2 text-[11px] text-white/80 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-full">
                     {video.viewCount.toLocaleString('ru-RU')} 👁

@@ -11,23 +11,23 @@ import type { MyVideo } from '@/lib/api/creator'
 const statusConfig = {
   published: {
     label: 'Опубликовано',
-    cls: 'bg-emerald-500/15 text-emerald-400',
-    dot: 'bg-emerald-400',
+    cls: 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25',
+    dot: 'bg-white',
   },
   draft: {
     label: 'Черновик',
-    cls: 'bg-amber-500/15 text-amber-400',
-    dot: 'bg-amber-400',
+    cls: 'bg-amber-500 text-black shadow-lg shadow-amber-500/25',
+    dot: 'bg-black',
   },
   processing: {
     label: 'Обработка',
-    cls: 'bg-blue-500/15 text-blue-400',
-    dot: 'bg-blue-400',
+    cls: 'bg-blue-500 text-white shadow-lg shadow-blue-500/25',
+    dot: 'bg-white',
   },
   rejected: {
     label: 'Отклонено',
-    cls: 'bg-red-500/15 text-red-400',
-    dot: 'bg-red-400',
+    cls: 'bg-red-500 text-white shadow-lg shadow-red-500/25',
+    dot: 'bg-white',
   },
 } as const
 
@@ -82,93 +82,89 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
 
   return (
     <>
-      <div className="fade-card overflow-hidden group">
-        {/* Превью 9/16 */}
+      <div className="relative rounded-2xl overflow-hidden group" style={{ aspectRatio: '9 / 16' }}>
+        {/* Превью 9/16 — на весь кадр */}
+        <VideoThumb
+          src={video.hls_url}
+          poster={video.thumbnail_url}
+          title={video.title}
+          hoverPlay
+        />
+
+        {/* Клик по кадру открывает превью (кнопки поверх перехватывают клик) */}
         <button
           onClick={() => setPreviewOpen(true)}
-          className="relative block w-full bg-[var(--surface-overlay)] group/preview"
-          style={{ aspectRatio: '9 / 16' }}
+          className="absolute inset-0 z-0"
           aria-label={`Смотреть «${video.title}»`}
+        />
+
+        {/* Верхнее затемнение — под статус и просмотры */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/85 to-transparent z-10" />
+
+        <span
+          className={`absolute top-2 left-2 z-10 text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1.5 ${cfg.cls}`}
         >
-          <VideoThumb
-            src={video.hls_url}
-            poster={video.thumbnail_url}
-            title={video.title}
-            hoverPlay
-          />
+          <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+          {cfg.label}
+        </span>
 
-          {/* Статус */}
-          <span
-            className={`absolute top-2 left-2 text-[11px] font-medium px-2.5 py-1 rounded-full flex items-center gap-1.5 backdrop-blur-sm ${cfg.cls}`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-            {cfg.label}
-          </span>
+        <span className="absolute top-2 right-2 z-10 text-[10px] text-white/90 bg-black/60 backdrop-blur-sm px-2 py-0.5 rounded-full">
+          {video.view_count.toLocaleString('ru-RU')} 👁
+        </span>
 
-          {/* Просмотры */}
-          <span className="absolute bottom-2 right-2 text-[11px] text-white/80 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-full">
-            {video.view_count.toLocaleString('ru-RU')} 👁
-          </span>
+        {/* Нижнее затемнение — под текстом и кнопками */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/95 via-black/70 to-transparent z-10" />
 
-          {/* Hover-подсказка */}
-          <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
-            <span className="w-12 h-12 rounded-full bg-white/15 backdrop-blur-sm flex items-center justify-center text-white">
-              ▶
-            </span>
-          </span>
-        </button>
-
-        {/* Инфо и действия */}
-        <div className="p-3">
-          <h3 className="text-white/90 font-medium text-sm line-clamp-2 mb-1">
+        {/* Инфо и действия поверх видео */}
+        <div className="absolute inset-x-0 bottom-0 z-20 p-2.5">
+          <h3 className="text-white text-xs font-medium line-clamp-2 leading-snug">
             {video.title}
           </h3>
 
-          <div className="flex items-center gap-2 text-[11px] text-white/30 mb-3">
+          <div className="flex items-center gap-1.5 text-[10px] text-white/60 mt-0.5">
             <span>
               {new Intl.DateTimeFormat('ru-RU', {
                 day: 'numeric',
                 month: 'short',
-                year: 'numeric',
               }).format(new Date(video.created_at))}
             </span>
             {category && (
               <>
-                <span>·</span>
-                <span>{category}</span>
+                <span className="text-white/30">·</span>
+                <span className="truncate">{category}</span>
               </>
             )}
           </div>
 
           {error && (
-            <p className="mb-2 text-[11px] text-red-400 bg-red-500/10 rounded-lg p-2">{error}</p>
+            <p className="mt-1.5 text-[10px] text-red-300 bg-red-500/25 rounded-lg px-2 py-1">{error}</p>
           )}
 
           {confirmDelete ? (
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-white/50 flex-1">Удалить видео?</span>
+            <div className="flex items-center gap-1.5 mt-1.5">
+              <span className="text-[10px] text-white/70 flex-1">Удалить?</span>
               <button
                 onClick={handleDelete}
                 disabled={busy}
-                className="text-[11px] px-2 py-1 rounded-lg bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors disabled:opacity-50"
+                className="text-[10px] px-2 py-1 rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors disabled:opacity-50"
               >
                 Да
               </button>
               <button
                 onClick={() => setConfirmDelete(false)}
                 disabled={busy}
-                className="text-[11px] px-2 py-1 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
+                className="text-[10px] px-2 py-1 rounded-lg bg-white/15 text-white/80 hover:bg-white/25 transition-colors"
               >
                 Нет
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 mt-1.5">
               {video.status === 'draft' && (
                 <button
                   onClick={handlePublish}
                   disabled={busy}
-                  className="text-[11px] px-2 py-1 rounded-lg text-emerald-400 hover:bg-emerald-500/10 transition-colors disabled:opacity-50"
+                  className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors disabled:opacity-50"
                 >
                   Опубликовать
                 </button>
@@ -176,14 +172,14 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
               <button
                 onClick={() => setEditOpen(true)}
                 disabled={busy}
-                className="text-[11px] px-2 py-1 rounded-lg text-white/40 hover:text-[var(--accent)] hover:bg-white/5 transition-colors disabled:opacity-50"
+                className="text-[10px] px-2 py-1 rounded-lg bg-white/15 text-white/90 hover:bg-white/25 transition-colors disabled:opacity-50"
               >
-                Редактировать
+                Изменить
               </button>
               <button
                 onClick={() => setConfirmDelete(true)}
                 disabled={busy}
-                className="text-[11px] px-2 py-1 rounded-lg text-white/40 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50 ml-auto"
+                className="text-[10px] px-2 py-1 rounded-lg bg-red-500/25 text-red-200 hover:bg-red-500/40 transition-colors disabled:opacity-50 ml-auto"
               >
                 Удалить
               </button>

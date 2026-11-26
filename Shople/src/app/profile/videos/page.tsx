@@ -48,7 +48,7 @@ export default async function ProfileVideos() {
       {videos.length === 0 ? (
         <EmptyState />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 fade-up">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 fade-up">
           {videos.map((video) => (
             <VideoCardClient key={video.id} video={video} />
           ))}

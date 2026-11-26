@@ -10,10 +10,10 @@ export const metadata: Metadata = {
 };
 
 const statusLabels: Record<string, { label: string; cls: string }> = {
-  published: { label: "Опубликовано", cls: "bg-emerald-500/15 text-emerald-400" },
-  draft: { label: "Черновик", cls: "bg-amber-500/15 text-amber-400" },
-  processing: { label: "Обработка", cls: "bg-blue-500/15 text-blue-400" },
-  rejected: { label: "Отклонено", cls: "bg-red-500/15 text-red-400" },
+  published: { label: "Опубликовано", cls: "bg-emerald-500 text-white shadow-lg shadow-emerald-500/25" },
+  draft: { label: "Черновик", cls: "bg-amber-500 text-black shadow-lg shadow-amber-500/25" },
+  processing: { label: "Обработка", cls: "bg-blue-500 text-white shadow-lg shadow-blue-500/25" },
+  rejected: { label: "Отклонено", cls: "bg-red-500 text-white shadow-lg shadow-red-500/25" },
 };
 
 function formatNumber(n: number): string {
@@ -68,35 +68,49 @@ export default async function ProfileDashboard() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
           {latest.map((video) => {
             const status = statusLabels[video.status] ?? statusLabels.draft;
             const category = categoryLabel(video.category);
 
             return (
-              <div key={video.id} className="bg-[#222] rounded-2xl overflow-hidden">
-                <div className="relative" style={{ aspectRatio: '9 / 16' }}>
-                  <VideoThumb
-                    src={video.hls_url}
-                    poster={video.thumbnail_url}
-                    title={video.title}
-                    hoverPlay
-                  />
+              <div
+                key={video.id}
+                className="relative rounded-2xl overflow-hidden bg-[#222]"
+                style={{ aspectRatio: '9 / 16' }}
+              >
+                <VideoThumb
+                  src={video.hls_url}
+                  poster={video.thumbnail_url}
+                  title={video.title}
+                  hoverPlay
+                />
 
-                  <span
-                    className={`absolute top-2 left-2 text-[11px] font-medium px-2.5 py-1 rounded-full backdrop-blur-sm ${status.cls}`}
-                  >
-                    {status.label}
-                  </span>
+                {/* Верхнее затемнение — под бейдж статуса */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/80 to-transparent" />
 
-                  <span className="absolute bottom-2 right-2 text-[11px] text-white/80 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-full">
-                    {formatNumber(video.view_count)} 👁
-                  </span>
-                </div>
+                <span
+                  className={`absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-sm ${status.cls}`}
+                >
+                  {status.label}
+                </span>
 
-                <div className="p-3">
-                  <p className="text-white/90 text-sm font-medium line-clamp-2">{video.title}</p>
-                  {category && <p className="text-xs text-white/35 mt-1">{category}</p>}
+                {/* Нижнее затемнение — под текст и просмотры */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
+
+                <div className="absolute inset-x-0 bottom-0 p-2.5">
+                  <p className="text-white text-xs font-medium line-clamp-2 leading-snug">
+                    {video.title}
+                  </p>
+                  <div className="flex items-center gap-2 mt-1 text-[11px] text-white/70">
+                    <span>{formatNumber(video.view_count)} 👁</span>
+                    {category && (
+                      <>
+                        <span className="text-white/30">·</span>
+                        <span className="truncate">{category}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             );
