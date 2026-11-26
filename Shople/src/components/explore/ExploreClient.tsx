@@ -86,7 +86,7 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                 aria-label={`Смотреть «${video.title}»`}
               >
                 <div
-                  className="relative rounded-2xl overflow-hidden bg-[var(--surface-card)]"
+                  className="relative rounded-3xl overflow-hidden bg-[var(--surface-card)]"
                   style={{ aspectRatio: '9 / 16' }}
                 >
                   <VideoThumb

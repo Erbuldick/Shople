@@ -82,7 +82,7 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
 
   return (
     <>
-      <div className="relative rounded-2xl overflow-hidden group" style={{ aspectRatio: '9 / 16' }}>
+      <div className="relative rounded-3xl overflow-hidden group" style={{ aspectRatio: '9 / 16' }}>
         {/* Превью 9/16 — на весь кадр */}
         <VideoThumb
           src={video.hls_url}
@@ -102,13 +102,13 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/85 to-transparent z-10" />
 
         <span
-          className={`absolute top-2 left-2 z-10 text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1.5 ${cfg.cls}`}
+          className={`absolute top-2 left-2 z-10 text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 ${cfg.cls}`}
         >
           <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
           {cfg.label}
         </span>
 
-        <span className="absolute top-2 right-2 z-10 text-[10px] text-white/90 bg-black/60 backdrop-blur-sm px-2 py-0.5 rounded-full">
+        <span className="absolute top-2 right-2 z-10 text-[11px] text-white/90 bg-black/60 backdrop-blur-sm px-2 py-0.5 rounded-full">
           {video.view_count.toLocaleString('ru-RU')} 👁
         </span>
 
@@ -117,11 +117,11 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
 
         {/* Инфо и действия поверх видео */}
         <div className="absolute inset-x-0 bottom-0 z-20 p-2.5">
-          <h3 className="text-white text-xs font-medium line-clamp-2 leading-snug">
+          <h3 className="text-white text-sm font-medium line-clamp-2 leading-snug">
             {video.title}
           </h3>
 
-          <div className="flex items-center gap-1.5 text-[10px] text-white/60 mt-0.5">
+          <div className="flex items-center gap-1.5 text-xs text-white/65 mt-0.5">
             <span>
               {new Intl.DateTimeFormat('ru-RU', {
                 day: 'numeric',
@@ -141,30 +141,30 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
           )}
 
           {confirmDelete ? (
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <span className="text-[10px] text-white/70 flex-1">Удалить?</span>
+            <div className="flex items-center gap-1.5 mt-2">
+              <span className="text-[11px] text-white/70 flex-1">Удалить?</span>
               <button
                 onClick={handleDelete}
                 disabled={busy}
-                className="text-[10px] px-2 py-1 rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors disabled:opacity-50"
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-red-500 text-white font-medium hover:bg-red-600 transition-colors disabled:opacity-50"
               >
                 Да
               </button>
               <button
                 onClick={() => setConfirmDelete(false)}
                 disabled={busy}
-                className="text-[10px] px-2 py-1 rounded-lg bg-white/15 text-white/80 hover:bg-white/25 transition-colors"
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-white/15 text-white/80 hover:bg-white/25 transition-colors"
               >
                 Нет
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1 mt-1.5">
+            <div className="flex items-center gap-1.5 mt-2">
               {video.status === 'draft' && (
                 <button
                   onClick={handlePublish}
                   disabled={busy}
-                  className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors disabled:opacity-50"
+                  className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white font-medium hover:bg-emerald-600 transition-colors disabled:opacity-50"
                 >
                   Опубликовать
                 </button>
@@ -172,14 +172,14 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
               <button
                 onClick={() => setEditOpen(true)}
                 disabled={busy}
-                className="text-[10px] px-2 py-1 rounded-lg bg-white/15 text-white/90 hover:bg-white/25 transition-colors disabled:opacity-50"
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-white/15 text-white/90 font-medium hover:bg-white/25 transition-colors disabled:opacity-50"
               >
                 Изменить
               </button>
               <button
                 onClick={() => setConfirmDelete(true)}
                 disabled={busy}
-                className="text-[10px] px-2 py-1 rounded-lg bg-red-500/25 text-red-200 hover:bg-red-500/40 transition-colors disabled:opacity-50 ml-auto"
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-red-500/25 text-red-200 font-medium hover:bg-red-500/40 transition-colors disabled:opacity-50 ml-auto"
               >
                 Удалить
               </button>

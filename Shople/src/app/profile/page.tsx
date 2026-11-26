@@ -68,7 +68,7 @@ export default async function ProfileDashboard() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
           {latest.map((video) => {
             const status = statusLabels[video.status] ?? statusLabels.draft;
             const category = categoryLabel(video.category);
@@ -76,7 +76,7 @@ export default async function ProfileDashboard() {
             return (
               <div
                 key={video.id}
-                className="relative rounded-2xl overflow-hidden bg-[#222]"
+                className="relative rounded-3xl overflow-hidden bg-[#222]"
                 style={{ aspectRatio: '9 / 16' }}
               >
                 <VideoThumb
@@ -90,7 +90,7 @@ export default async function ProfileDashboard() {
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/80 to-transparent" />
 
                 <span
-                  className={`absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-sm ${status.cls}`}
+                  className={`absolute top-2 left-2 text-[11px] font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm ${status.cls}`}
                 >
                   {status.label}
                 </span>
@@ -99,10 +99,10 @@ export default async function ProfileDashboard() {
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
 
                 <div className="absolute inset-x-0 bottom-0 p-2.5">
-                  <p className="text-white text-xs font-medium line-clamp-2 leading-snug">
+                  <p className="text-white text-sm font-medium line-clamp-2 leading-snug">
                     {video.title}
                   </p>
-                  <div className="flex items-center gap-2 mt-1 text-[11px] text-white/70">
+                  <div className="flex items-center gap-2 mt-1 text-xs text-white/70">
                     <span>{formatNumber(video.view_count)} 👁</span>
                     {category && (
                       <>
