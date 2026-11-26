@@ -10,10 +10,19 @@ export interface AuthorStats {
 /** Видео авторов, на которых подписан текущий пользователь. */
 export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
   const supabase = await createClient()
-  if (!supabase) return []
+  if (!supabase) {
+    console.warn('[following] supabase client not created')
+    return []
+  }
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return []
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (userError) {
+    console.warn('[following] getUser error:', userError.message)
+  }
+  if (!user) {
+    console.warn('[following] no user in session — cookies not passed?')
+    return []
+  }
 
   // Список авторов, на которых подписан
   const { data: follows, error: followsError } = await supabase
@@ -22,11 +31,12 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
     .eq('follower_id', user.id)
 
   if (followsError) {
-    console.error('fetchFollowingFeed follows error:', followsError.message)
+    console.error('[following] follows query error:', followsError.message)
     return []
   }
 
   const authorIds = (follows || []).map((f: { following_id: string }) => f.following_id)
+  console.log(`[following] user=${user.id} follows=${authorIds.length}`)
   if (authorIds.length === 0) return []
 
   const { data, error } = await supabase
@@ -53,9 +63,11 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
     .limit(limit)
 
   if (error) {
-    console.error('fetchFollowingFeed error:', error.message)
+    console.error('[following] videos query error:', error.message)
     return []
   }
+
+  console.log(`[following] videos found: ${(data || []).length}`)
 
   return (data || []).map((row: any) => {
     const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles

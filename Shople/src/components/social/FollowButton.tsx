@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { followAuthor, unfollowAuthor } from '@/lib/api/follows'
+import { useRouter } from 'next/navigation'
+import { followAuthor, unfollowAuthor, isFollowing } from '@/lib/api/follows'
 import { useCurrentUserId } from '@/hooks/useCurrentUserId'
 
 interface FollowButtonProps {
@@ -25,6 +26,7 @@ export default function FollowButton({
   size = 'md',
 }: FollowButtonProps) {
   const { userId, ready } = useCurrentUserId()
+  const router = useRouter()
   const [following, setFollowing] = useState(initialFollowing)
   const [loading, setLoading] = useState(false)
   const [followers, setFollowers] = useState<number | undefined>(initialFollowers)
@@ -32,6 +34,24 @@ export default function FollowButton({
 
   // Это моё видео/профиль — кнопки быть не должно
   const isSelf = isOwn || (ready && !!userId && userId === authorId)
+
+  // Реальное состояние подписки из БД (иначе после перезагрузки кнопка «Подписаться»)
+  useEffect(() => {
+    if (!ready || !userId || isSelf) return
+
+    let alive = true
+    isFollowing(authorId)
+      .then((value) => {
+        if (alive) setFollowing(value)
+      })
+      .catch(() => {
+        // тихо: остаёмся на initialFollowing
+      })
+
+    return () => {
+      alive = false
+    }
+  }, [ready, userId, authorId, isSelf])
 
   const handleClick = useCallback(async () => {
     if (loading) return
@@ -45,6 +65,8 @@ export default function FollowButton({
 
       setFollowing(result.following)
       setFollowers(result.followers)
+      // Инвалидируем RSC-кеш: иначе /following покажет старые данные
+      router.refresh()
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Ошибка'
 
