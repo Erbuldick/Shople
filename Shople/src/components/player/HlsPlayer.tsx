@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useCallback } from 'react'
-import Hls from 'hls.js'
+import type Hls from 'hls.js'
 import { useVideoVisibility } from '@/hooks/useVideoVisibility'
 
 interface HlsPlayerProps {
@@ -11,6 +11,8 @@ interface HlsPlayerProps {
   onPause?: () => void
   /** Запускать воспроизведение сразу после загрузки (для модалки) */
   autoPlay?: boolean
+  /** preload для <video>: активному — auto, соседям — metadata */
+  preload?: 'none' | 'metadata' | 'auto'
 }
 
 export default function HlsPlayer({
@@ -19,6 +21,7 @@ export default function HlsPlayer({
   onPlay,
   onPause,
   autoPlay = false,
+  preload = 'metadata',
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -131,6 +134,8 @@ export default function HlsPlayer({
     const video = videoRef.current
     if (!video || !hlsUrl) return
 
+    let cancelled = false
+
     // Освобождаем предыдущий hls.js инстанс
     if (hlsRef.current) {
       hlsRef.current.destroy()
@@ -141,8 +146,23 @@ export default function HlsPlayer({
     // - остальное (.mp4…) → прямой src, hls.js не нужен
     const isHlsSource = hlsUrl.endsWith('.m3u8')
 
-    if (isHlsSource && Hls.isSupported()) {
-      const hls = new Hls({
+    // hls.js подгружается динамически: для MP4 библиотека не грузится вообще
+    const setupSource = async () => {
+      if (!isHlsSource) {
+        video.src = hlsUrl
+        return
+      }
+
+      const { default: HlsLib } = await import('hls.js')
+      if (cancelled) return
+
+      if (!HlsLib.isSupported()) {
+        // Нативный HLS (Safari)
+        video.src = hlsUrl
+        return
+      }
+
+      const hls = new HlsLib({
         enableWorker: true,
         lowLatencyMode: true,
       })
@@ -151,19 +171,19 @@ export default function HlsPlayer({
       hls.loadSource(hlsUrl)
       hls.attachMedia(video)
 
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
         if (isVisible && isActive) {
           tryPlay()
         }
       })
 
-      hls.on(Hls.Events.ERROR, (_event, data) => {
+      hls.on(HlsLib.Events.ERROR, (_event: unknown, data: { fatal: boolean; type: string }) => {
         if (data.fatal) {
           switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
+            case HlsLib.ErrorTypes.NETWORK_ERROR:
               hls.startLoad()
               break
-            case Hls.ErrorTypes.MEDIA_ERROR:
+            case HlsLib.ErrorTypes.MEDIA_ERROR:
               hls.recoverMediaError()
               break
             default:
@@ -172,9 +192,9 @@ export default function HlsPlayer({
           }
         }
       })
-    } else {
-      video.src = hlsUrl
     }
+
+    void setupSource()
 
     const handleLoadedData = () => {
       if (autoPlay || (isVisible && isActive)) {
@@ -205,6 +225,7 @@ export default function HlsPlayer({
     video.addEventListener('ended', handleEnded)
 
     return () => {
+      cancelled = true
       video.removeEventListener('loadeddata', handleLoadedData)
       video.removeEventListener('playing', handlePlaying)
       video.removeEventListener('play', handlePlaying)
@@ -226,7 +247,7 @@ export default function HlsPlayer({
         muted={isMuted}
         playsInline
         loop
-        preload="metadata"
+        preload={preload}
         onClick={handleTogglePlay}
       />
 

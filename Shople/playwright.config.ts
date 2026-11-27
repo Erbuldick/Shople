@@ -10,7 +10,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // 2 воркера: dev-сервер один, а видео-тесты жрут сеть; 5 воркеров давали флейки
+  workers: process.env.CI ? 2 : 2,
   reporter: 'list',
   timeout: 60_000,
   use: {

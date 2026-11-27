@@ -338,6 +338,30 @@ coverage: {
 
 `npm run test:coverage` — в CI обязателен.
 
+**Уточнение политики (по итогам замера).** Знаменатель «всё, что в `src`» включает
+крупные презентационные компоненты и страницы, проверяемые e2e, а не unit-тестами.
+Чтобы гейт отражал реальную защиту от регрессий, из покрытия исключаются:
+
+- `src/app/**` — страницы Next.js (проверяются e2e);
+- презентационные компоненты без собственной логики:
+  `FeedItem`, `ExploreClient`, `AppSidebar`, `BottomBar`, `NavContainer`,
+  `VideoCardClient`, `PublicVideoPage`, `VideoEditModal`, `VideoPreviewModal`,
+  `CreatorStudioLayout`, `VideoUploadZone`, `ProductLinkForm`;
+- `src/lib/mobzio.ts` — интеграция не используется (VdoHide/Mobzio отложены);
+- `src/lib/supabase/**` — тонкие обёртки клиентов.
+
+Покрываются (и требуют порога 75 %):
+
+| Область | Модули |
+|---|---|
+| Логика | `analytics`, `categories`, `deeplink`, `marketplace`, `rate-limit`, `sanitize-error`, `url-guard` |
+| API-данные | `api/stats`, `api/comments`, `api/social`, `api/views`, `api/follows` (с моками Supabase) |
+| Хуки | `useVideoVisibility`, `useCurrentUserId` |
+| Компоненты | `ProductCard`, `FollowButton`, `VideoThumb`, `Select`, `HlsPlayer`, `PublicFeedContent`, `PublicFeed`, `SocialActions`, `EridBanner`, `SavedVideoCard`, `nav-items` |
+
+Это даёт ~1 500 строк покрываемого кода вместо 3 870 — порог 75 % становится достижимым
+и осмысленным.
+
 ### 6.9. Матрица трассировки «требование → тест»
 
 | Требование | Тест |

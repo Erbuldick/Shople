@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Manrope } from "next/font/google";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import NavContainer from "@/components/navigation/NavContainer";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import "@/styles/globals.css";
 
 const dmSans = DM_Sans({
@@ -33,28 +33,15 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Получаем текущего пользователя для навигации
+  // Получаем текущего пользователя для навигации (React-cache: один вызов на запрос)
   let user = null
   try {
-    const supabase = await createClient()
-    if (supabase) {
-      const { data: { user: authUser } } = await supabase.auth.getUser()
-      if (authUser) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('display_name, username')
-          .eq('id', authUser.id)
-          .maybeSingle()
-
-        user = {
-          name:
-            profile?.display_name ||
-            authUser.user_metadata.display_name ||
-            authUser.email?.split('@')[0] ||
-            'Пользователь',
-          id: authUser.id,
-          username: profile?.username ?? null,
-        }
+    const currentUser = await getCurrentUser()
+    if (currentUser) {
+      user = {
+        name: currentUser.name,
+        id: currentUser.id,
+        username: currentUser.username,
       }
     }
   } catch (error) {

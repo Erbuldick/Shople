@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import {
   detectMarketplace,
@@ -7,6 +8,8 @@ import {
   type Marketplace,
 } from '@/lib/marketplace'
 import { isKnownCategory } from '@/lib/categories'
+import { isAllowedProductUrl } from '@/lib/url-guard'
+import { logAndSanitize, publicError } from '@/lib/sanitize-error'
 import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
@@ -129,10 +132,10 @@ export async function POST(req: NextRequest) {
       })
 
     if (uploadError) {
-      console.error('Storage upload error:', uploadError)
+      logAndSanitize(uploadError, 'internal', 'upload-storage')
       const message = uploadError.message?.includes('Bucket not found')
         ? `Storage bucket «${STORAGE_BUCKET}» не найден — создайте его в Supabase → Storage`
-        : uploadError.message
+        : publicError('internal')
       return NextResponse.json({ error: message }, { status: 500 })
     }
 
@@ -162,22 +165,24 @@ export async function POST(req: NextRequest) {
       .single()
 
     if (videoError || !videoRow) {
-      console.error('Video creation error:', videoError)
+      logAndSanitize(videoError, 'internal', 'upload-video')
       return NextResponse.json(
-        { error: videoError?.message || 'Не удалось создать запись видео' },
+        { error: publicError('internal') },
         { status: 500 }
       )
     }
 
     // --- Товары + связи с видео (до 5; ошибки не блокируют загрузку) ---
-    const productUrls = Array.from(
-      new Set(
-        formData
-          .getAll('productUrl')
-          .map((value) => String(value ?? '').trim())
-          .filter((value) => value.length > 0 && value.startsWith('http'))
-      )
-    ).slice(0, MAX_PRODUCTS)
+    const rawProductUrls = formData
+      .getAll('productUrl')
+      .map((value) => String(value ?? '').trim())
+      .filter((value) => value.length > 0)
+
+    // Ссылки не с доменов маркетплейсов отбрасываем целиком
+    const allowedProductUrls = rawProductUrls.filter((value) => isAllowedProductUrl(value))
+    const rejectedProducts = rawProductUrls.length - allowedProductUrls.length
+
+    const productUrls = Array.from(new Set(allowedProductUrls)).slice(0, MAX_PRODUCTS)
 
     let productsLinked = 0
 
@@ -240,9 +245,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Новое видео должно сразу попасть в ленту
+    revalidateTag('feed')
+
     return NextResponse.json({
       success: true,
       productsLinked,
+      rejectedProducts,
       video: {
         id: videoRow.id,
         title: videoRow.title,
@@ -252,7 +261,7 @@ export async function POST(req: NextRequest) {
       },
     })
   } catch (error: unknown) {
-    console.error('Upload error:', error)
+    logAndSanitize(error, 'internal', 'upload')
     return NextResponse.json(
       { error: (error as Error).message || 'Internal server error' },
       { status: 500 }

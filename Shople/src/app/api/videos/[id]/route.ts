@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { isKnownCategory } from '@/lib/categories'
+import { logAndSanitize, publicError } from '@/lib/sanitize-error'
 
 export const runtime = 'nodejs'
 
@@ -69,14 +71,15 @@ export async function PATCH(
     .single()
 
   if (error) {
-    console.error('Video update error:', error)
-    return NextResponse.json({ error: error.message }, { status: 400 })
+    logAndSanitize(error, 'bad_request', 'video-update')
+    return NextResponse.json({ error: publicError('bad_request') }, { status: 400 })
   }
 
   if (!data) {
     return NextResponse.json({ error: 'Видео не найдено' }, { status: 404 })
   }
 
+  revalidateTag('feed')
   return NextResponse.json({ success: true, video: data })
 }
 
@@ -119,8 +122,8 @@ export async function DELETE(
     .eq('creator_id', user.id)
 
   if (error) {
-    console.error('Video delete error:', error)
-    return NextResponse.json({ error: error.message }, { status: 400 })
+    logAndSanitize(error, 'bad_request', 'video-delete')
+    return NextResponse.json({ error: publicError('bad_request') }, { status: 400 })
   }
 
   // Очищаем файл в Storage (best-effort: не блокируем удаление записи)
@@ -135,6 +138,7 @@ export async function DELETE(
     }
   }
 
+  revalidateTag('feed')
   return NextResponse.json({ success: true, storageCleaned: !!storagePath })
 }
 

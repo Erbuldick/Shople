@@ -19,6 +19,7 @@ export async function fetchComments(videoId: string): Promise<Comment[]> {
     `)
     .eq('video_id', videoId)
     .order('created_at', { ascending: true })
+    .limit(100)
 
   if (error) {
     console.error('Fetch comments error:', error)

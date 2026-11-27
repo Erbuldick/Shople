@@ -53,6 +53,7 @@ export async function fetchExploreData(): Promise<ExploreData> {
     `)
     .eq('status', 'published')
     .order('created_at', { ascending: false })
+    .limit(200)
 
   if (error) {
     console.error('fetchExploreData error:', error.message)

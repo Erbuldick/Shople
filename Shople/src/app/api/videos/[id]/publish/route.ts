@@ -1,69 +1,68 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { logAndSanitize, publicError } from '@/lib/sanitize-error'
 
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json()
-    const videoId = body.videoId as string
+export const runtime = 'nodejs'
 
-    if (!videoId) {
-      return NextResponse.json(
-        { error: 'Video ID is required' },
-        { status: 400 }
-      )
-    }
+/**
+ * POST /api/videos/[id]/publish
+ * id берётся из URL — тело запроса не требуется (ранее ожидалось body.videoId,
+ * из-за чего клиент получал 500 на пустом теле).
+ */
+export async function POST(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id: videoId } = await params
 
-    const supabase = await createClient()
-    if (!supabase) {
-      return NextResponse.json(
-        { error: 'Supabase not configured' },
-        { status: 500 }
-      )
-    }
-
-    // Проверить права — получить video и проверить creator_id
-    const { data: video, error: fetchError } = await supabase
-      .from('videos')
-      .select('id, creator_id')
-      .eq('id', videoId)
-      .single()
-
-    if (fetchError || !video) {
-      return NextResponse.json(
-        { error: 'Video not found' },
-        { status: 404 }
-      )
-    }
-
-    // Проверить что пользователь владелец
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user || video.creator_id !== user.id) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 403 }
-      )
-    }
-
-    // Обновить статус на published
-    const { error: updateError } = await supabase
-      .from('videos')
-      .update({ status: 'published', updated_at: new Date().toISOString() })
-      .eq('id', videoId)
-
-    if (updateError) {
-      console.error('Publish error:', updateError)
-      return NextResponse.json(
-        { error: updateError.message },
-        { status: 500 }
-      )
-    }
-
-    return NextResponse.json({ success: true })
-  } catch (error: any) {
-    console.error('Publish error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: 500 }
-    )
+  if (!videoId) {
+    return NextResponse.json({ error: publicError('bad_request') }, { status: 400 })
   }
+
+  const supabase = await createClient()
+  if (!supabase) {
+    return NextResponse.json({ error: publicError('internal') }, { status: 500 })
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    return NextResponse.json({ error: publicError('unauthorized') }, { status: 401 })
+  }
+
+  const { data: video, error: fetchError } = await supabase
+    .from('videos')
+    .select('id, creator_id')
+    .eq('id', videoId)
+    .maybeSingle()
+
+  if (fetchError) {
+    logAndSanitize(fetchError, 'internal', 'publish-fetch')
+    return NextResponse.json({ error: publicError('internal') }, { status: 500 })
+  }
+
+  if (!video) {
+    return NextResponse.json({ error: publicError('not_found') }, { status: 404 })
+  }
+
+  if (video.creator_id !== user.id) {
+    return NextResponse.json({ error: publicError('forbidden') }, { status: 403 })
+  }
+
+  const { error: updateError } = await supabase
+    .from('videos')
+    .update({ status: 'published', updated_at: new Date().toISOString() })
+    .eq('id', videoId)
+    .eq('creator_id', user.id)
+
+  if (updateError) {
+    logAndSanitize(updateError, 'internal', 'publish-update')
+    return NextResponse.json({ error: publicError('internal') }, { status: 500 })
+  }
+
+  revalidateTag('feed')
+  return NextResponse.json({ success: true, status: 'published' })
 }

@@ -36,7 +36,6 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
   }
 
   const authorIds = (follows || []).map((f: { following_id: string }) => f.following_id)
-  console.log(`[following] user=${user.id} follows=${authorIds.length}`)
   if (authorIds.length === 0) return []
 
   const { data, error } = await supabase
@@ -66,8 +65,6 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
     console.error('[following] videos query error:', error.message)
     return []
   }
-
-  console.log(`[following] videos found: ${(data || []).length}`)
 
   return (data || []).map((row: any) => {
     const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
