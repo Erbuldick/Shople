@@ -15,11 +15,6 @@ defaults:
   run:
     working-directory: Shople
 
-env:
-  # Заглушки для сборки/тестов: реальные ключи в CI не нужны
-  NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-
 jobs:
   quality:
     name: Types · Lint · Tests · Coverage · Build
