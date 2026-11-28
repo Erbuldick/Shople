@@ -70,7 +70,7 @@ describe('PUT /api/videos/[id]/reject', () => {
     expect(res.status).toBe(200)
     const json = await res.json()
     expect(json.status).toBe('rejected')
-    const updateArg = update.mock.calls[0][0] as Record<string, unknown>
+    const updateArg = (update.mock.calls[0] as unknown[])[0] as Record<string, unknown>
     expect(updateArg.rejection_reason).toBe('Не соответствует правилам')
   })
 
@@ -78,7 +78,7 @@ describe('PUT /api/videos/[id]/reject', () => {
     const longReason = 'а'.repeat(1000)
     const res = await PUT(req({ reason: longReason }), { params })
     expect(res.status).toBe(200)
-    const updateArg = update.mock.calls[0][0] as Record<string, unknown>
+    const updateArg = (update.mock.calls[0] as unknown[])[0] as Record<string, unknown>
     expect((updateArg.rejection_reason as string).length).toBeLessThanOrEqual(500)
   })
 
