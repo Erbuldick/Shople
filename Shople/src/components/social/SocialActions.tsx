@@ -12,6 +12,7 @@ interface SocialActionsProps {
   onLike?: (videoId: string, liked: boolean) => void
   onSave?: (videoId: string, saved: boolean) => void
   onShare?: (videoId: string) => void
+  onReport?: (videoId: string) => void
   /** Переключение на предыдущее / следующее видео */
   onPrev?: () => void
   onNext?: () => void
@@ -31,6 +32,7 @@ export default function SocialActions({
   onLike,
   onSave,
   onShare,
+  onReport,
   onPrev,
   onNext,
   canPrev = false,
@@ -220,15 +222,19 @@ export default function SocialActions({
         </svg>
       </ActionButton>
 
-      {/* More */}
-      <button
-        className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors"
-        aria-label="Ещё"
-      >
-        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 5v.01M12 12v.01M12 19v.01" />
-        </svg>
-      </button>
+      {/* Report — если передан onReport */}
+      {onReport && (
+        <button
+          onClick={() => onReport(videoId)}
+          className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-[var(--accent)] transition-colors"
+          aria-label="Пожаловаться"
+          title="Пожаловаться на видео"
+        >
+          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 5l2 2 2-2-4-2zM10 12l4 0 0-4 4-4zM6 19l12 0-6 3 0-3z" />
+          </svg>
+        </button>
+      )}
 
       {/* Navigation arrows */}
       {(onPrev || onNext) && (

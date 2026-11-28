@@ -4,6 +4,7 @@ import HlsPlayer from './HlsPlayer'
 import SocialActions from '@/components/social/SocialActions'
 import FollowButton from '@/components/social/FollowButton'
 import ProductCard from '@/components/product/ProductCard'
+import ReportModal from '@/components/ui/ReportModal'
 import { trackEvent } from '@/lib/analytics'
 import { likeVideo, saveVideo } from '@/lib/api/social'
 import { fetchComments, postComment, deleteComment, getUserProfile } from '@/lib/api/comments'
@@ -56,6 +57,8 @@ export default function FeedItem(props: FeedItemProps) {
   // Если у видео есть товар — по умолчанию открыта вкладка товаров, иначе комментарии
   const [activeTab, setActiveTab] = useState<TabType>(products.length > 0 ? 'products' : 'comments')
   const [mobilePanel, setMobilePanel] = useState<'products' | 'comments' | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+  const handleReport = useCallback(() => { setReportOpen(true) }, [])
 
   // Счётчики, которые меняются после toggl'ов
   const [likeCount, setLikeCount] = useState(initialLikes)
@@ -210,6 +213,7 @@ export default function FeedItem(props: FeedItemProps) {
             onLike={handleLike}
             onSave={handleSave}
             onShare={handleShare}
+            onReport={handleReport}
             onPrev={onPrev}
             onNext={onNext}
             canPrev={canPrev}
@@ -230,6 +234,7 @@ export default function FeedItem(props: FeedItemProps) {
           onLike={handleLike}
           onSave={handleSave}
           onShare={handleShare}
+          onReport={handleReport}
           onPrev={onPrev}
           onNext={onNext}
           canPrev={canPrev}
@@ -445,6 +450,7 @@ export default function FeedItem(props: FeedItemProps) {
           </div>
         </div>
       </div>
+    <ReportModal open={reportOpen} videoId={videoId} onClose={() => setReportOpen(false)} />
     </div>
   )
 }
