@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, lazy, Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FeedItemData } from '@/types'
 
@@ -11,7 +11,7 @@ interface PublicFeedProps {
   sort?: 'recent' | 'trending'
 }
 
-const LazyFeedContent = lazy(() => import('./PublicFeedContent'))
+const LazyFeedStage = lazy(() => import('@/components/feed/FeedStage'))
 
 const LoadingPlaceholder = () => (
   <div className="flex items-center justify-center h-screen bg-black">
@@ -21,7 +21,6 @@ const LoadingPlaceholder = () => (
 
 export default function PublicFeed({ items, nextOffset = null, sort = 'recent' }: PublicFeedProps) {
   const router = useRouter()
-  const [activeIndex, setActiveIndex] = useState(0)
 
   if (!items.length) {
     return (
@@ -45,13 +44,7 @@ export default function PublicFeed({ items, nextOffset = null, sort = 'recent' }
 
   return (
     <Suspense fallback={<LoadingPlaceholder />}>
-      <LazyFeedContent
-        items={items}
-        activeIndex={activeIndex}
-        setActiveIndex={setActiveIndex}
-        initialNextOffset={nextOffset}
-        sort={sort}
-      />
+      <LazyFeedStage items={items} initialNextOffset={nextOffset} sort={sort} />
     </Suspense>
   )
 }

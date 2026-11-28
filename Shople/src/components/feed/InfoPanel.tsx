@@ -29,8 +29,8 @@ export interface InfoPanelProduct {
 
 interface InfoPanelProps {
   videoId: string
-  authorId?: string
-  authorName?: string
+  authorId?: string | null
+  authorName?: string | null
   authorUsername?: string | null
   authorAvatar?: string | null
   products: InfoPanelProduct[]

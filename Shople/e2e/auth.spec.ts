@@ -75,69 +75,64 @@ test.describe('Auth: вход и выход', () => {
 test.describe('Auth: действия в ленте', () => {
   test.skip(!hasCreds, 'нет E2E_EMAIL / E2E_PASSWORD')
 
-  test('A5: лайк ставится и снимается', async ({ page }) => {
+  test('A5: лайк ставится и снимается (панель справа)', async ({ page }) => {
     await login(page)
     await openFeed(page)
 
-    const activeSlide = page.locator('[data-active="true"]')
-    // В разметке две панели действий (мобильная и десктопная) — берём видимую
-    const likeButton = activeSlide.locator('button[aria-label="Нравится"]:visible').first()
+    // Кнопки живут в фиксированной панели, а не в слайде
+    const panel = page.getByTestId('side-panel')
+    const likeButton = panel.locator('button[aria-label="Нравится"]').first()
     test.skip((await likeButton.count()) === 0, 'в ленте нет видео')
 
-    const counter = likeButton.locator('span').first()
+    // В кнопке два span: иконка и счётчик — берём последний
+    const counter = likeButton.locator('span').last()
     const before = (await counter.innerText()).trim()
 
-    // dispatchEvent: scroll-snap двигает слайд, а force-клик бьёт по координатам
-    // и попадает в overlay — событие же уходит прямо в элемент
     await likeButton.dispatchEvent('click')
     await expect(counter).not.toHaveText(before, { timeout: 15_000 })
 
     // Даём запросу завершиться: во время него повторный клик игнорируется
     await page.waitForTimeout(1500)
 
-    // Повторный клик снимает лайк
     await likeButton.dispatchEvent('click')
     await expect(counter).toHaveText(before, { timeout: 15_000 })
   })
 
-  test('A6: комментарий отправляется и удаляется', async ({ page }) => {
+  test('A6: комментарий отправляется и удаляется (панель справа)', async ({ page }) => {
     await login(page)
     await openFeed(page)
 
-    // По умолчанию открыта вкладка «Товары» — переключаемся на комментарии
-    const commentsTab = page.locator('[data-active="true"]').getByRole('tab', { name: 'Комментарии' })
+    const panel = page.getByTestId('side-panel')
+    const commentsTab = panel.getByRole('tab', { name: 'Комментарии' })
     if ((await commentsTab.count()) > 0) {
       await commentsTab.first().dispatchEvent('click')
     }
 
-    const input = page.getByPlaceholder('Написать комментарий...').first()
+    const input = panel.getByPlaceholder('Написать комментарий...').first()
     test.skip((await input.count()) === 0, 'панель комментариев недоступна')
 
     const text = `e2e-комментарий ${Date.now()}`
     await input.fill(text)
-    await page.getByRole('button', { name: 'Отправить комментарий' }).first().dispatchEvent('click')
+    await panel.getByRole('button', { name: 'Отправить комментарий' }).first().dispatchEvent('click')
 
-    await expect(page.getByText(text)).toBeVisible({ timeout: 15_000 })
+    await expect(panel.getByText(text)).toBeVisible({ timeout: 15_000 })
 
     // Удаляем за собой, чтобы не засорять базу
-    const commentRow = page
+    const commentRow = panel
       .getByText(text)
       .locator('xpath=ancestor::*[.//button[@aria-label="Удалить комментарий"]][1]')
     await commentRow.getByRole('button', { name: 'Удалить комментарий' }).first().dispatchEvent('click')
-    await expect(page.getByText(text)).toHaveCount(0, { timeout: 15_000 })
+    await expect(panel.getByText(text)).toHaveCount(0, { timeout: 15_000 })
   })
 
   test('A7: модалка жалобы валидирует причину', async ({ page }) => {
     await login(page)
     await openFeed(page)
 
-    // В разметке две панели действий (мобильная и десктопная) — берём видимую
-    const reportButton = page
-      .locator('[data-active="true"] button[aria-label="Пожаловаться"]:visible')
-      .first()
+    const panel = page.getByTestId('side-panel')
+    const reportButton = panel.locator('button[aria-label="Пожаловаться"]').first()
     test.skip((await reportButton.count()) === 0, 'в ленте нет видео')
 
-    // dispatchEvent: scroll-snap двигает слайд, force-клик попадает в overlay
     await reportButton.dispatchEvent('click')
 
     const modal = page.getByTestId('report-modal')

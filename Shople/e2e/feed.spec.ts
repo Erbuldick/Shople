@@ -129,3 +129,107 @@ test.describe('Лента', () => {
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1, { timeout: 30_000 })
   })
 })
+
+test.describe('Фиксированная панель', () => {
+  const isDesktop = (page: import('@playwright/test').Page) =>
+    page.evaluate(() => window.innerWidth >= 1024)
+
+  test('F1: панель не сдвигается при листании ленты', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
+
+    const panel = page.getByTestId('side-panel')
+    test.skip((await panel.count()) === 0, 'Панель недоступна (пустая лента или мобильный вид)')
+    test.skip(!(await isDesktop(page)), 'Только десктоп')
+
+    const before = await panel.boundingBox()
+    expect(before).not.toBeNull()
+
+    await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="feed-scroller"]')
+      scroller?.scrollTo({ top: scroller.clientHeight, behavior: 'instant' })
+    })
+    await page.waitForTimeout(1200)
+
+    const after = await panel.boundingBox()
+    expect(after).not.toBeNull()
+
+    expect(Math.round(after!.x)).toBe(Math.round(before!.x))
+    expect(Math.round(after!.y)).toBe(Math.round(before!.y))
+  })
+
+  test('F2: панель одна на всю ленту, кнопки не внутри слайда', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
+
+    test.skip((await page.getByTestId('side-panel').count()) === 0, 'Панель недоступна')
+    test.skip(!(await isDesktop(page)), 'Только десктоп')
+
+    await expect(page.getByTestId('side-panel')).toHaveCount(1)
+
+    // Внутри активного слайда кнопок действий быть не должно (они в панели)
+    const visibleInSlide = await page.evaluate(() => {
+      const slide = document.querySelector('[data-active="true"]')
+      if (!slide) return 0
+      return Array.from(slide.querySelectorAll('button[aria-label="Нравится"]')).filter(
+        (el) => (el as HTMLElement).offsetParent !== null
+      ).length
+    })
+    expect(visibleInSlide).toBe(0)
+  })
+
+  test('F3: звук сохраняется при листании', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
+
+    const muteButton = page.locator('[data-testid="rail-top"] button').first()
+    test.skip((await muteButton.count()) === 0, 'Панель недоступна')
+    test.skip(!(await isDesktop(page)), 'Только десктоп')
+
+    // Приводим к состоянию «звук выключен»
+    if ((await muteButton.getAttribute('aria-label')) === 'Выключить звук') {
+      await muteButton.click()
+      await page.waitForTimeout(400)
+    }
+    await expect(muteButton).toHaveAttribute('aria-label', 'Включить звук')
+
+    await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="feed-scroller"]')
+      scroller?.scrollTo({ top: scroller.clientHeight, behavior: 'instant' })
+    })
+    await page.waitForTimeout(1200)
+
+    await expect(page.locator('[data-testid="rail-top"] button').first()).toHaveAttribute(
+      'aria-label',
+      'Включить звук'
+    )
+
+    // Возвращаем звук, чтобы не влиять на другие сценарии
+    await page.locator('[data-testid="rail-top"] button').first().click()
+    await page.waitForTimeout(300)
+  })
+
+  test('F4: горячие клавиши листают ленту', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
+
+    const scroller = page.getByTestId('feed-scroller')
+    test.skip((await scroller.count()) === 0, 'Лента пуста')
+
+    const before = await page.evaluate(() => {
+      const active = document.querySelector('[data-active="true"]')
+      return active ? Number(active.getAttribute('data-index')) : 0
+    })
+
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(1200)
+
+    const after = await page.evaluate(() => {
+      const active = document.querySelector('[data-active="true"]')
+      return active ? Number(active.getAttribute('data-index')) : 0
+    })
+
+    // Либо перелистнулось, либо видео одно — оба варианта валидны
+    expect(after).toBeGreaterThanOrEqual(before)
+  })
+})

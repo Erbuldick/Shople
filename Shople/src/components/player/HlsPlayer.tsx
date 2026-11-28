@@ -25,6 +25,11 @@ interface HlsPlayerProps {
   onMutedChange?: (next: boolean, options?: { persist?: boolean }) => void
   /** Скрыть встроенную кнопку звука (когда она вынесена в панель). */
   hideMuteButton?: boolean
+  /**
+   * Публикует управление активным плеером наружу (горячие клавиши).
+   * Заполняется только когда слайд активен.
+   */
+  controlsRef?: React.MutableRefObject<{ togglePlay: () => void } | null>
 }
 
 export default function HlsPlayer({
@@ -37,6 +42,7 @@ export default function HlsPlayer({
   muted: mutedProp,
   onMutedChange,
   hideMuteButton = false,
+  controlsRef,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -155,24 +161,41 @@ export default function HlsPlayer({
     setAutoMuted(false)
   }, [isMuted, applyMuted])
 
+  const togglePlayback = useCallback(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    if (video.paused) {
+      tryPlay()
+      onPlay?.()
+    } else {
+      video.pause()
+      setIsPlaying(false)
+      setShowPlayBtn(true)
+      onPause?.()
+    }
+  }, [onPlay, onPause, tryPlay])
+
   const handleTogglePlay = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      const video = videoRef.current
-      if (!video) return
-
-      if (video.paused) {
-        tryPlay()
-        onPlay?.()
-      } else {
-        video.pause()
-        setIsPlaying(false)
-        setShowPlayBtn(true)
-        onPause?.()
-      }
+      togglePlayback()
     },
-    [onPlay, onPause, tryPlay]
+    [togglePlayback]
   )
+
+  // Отдаём управление активным плеером наружу (горячие клавиши)
+  useEffect(() => {
+    if (!controlsRef) return
+    if (!isActive) return
+
+    controlsRef.current = { togglePlay: togglePlayback }
+    return () => {
+      if (controlsRef.current?.togglePlay === togglePlayback) {
+        controlsRef.current = null
+      }
+    }
+  }, [controlsRef, isActive, togglePlayback])
 
   const { ref: containerRef, isVisible } = useVideoVisibility(
     () => {
