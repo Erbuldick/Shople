@@ -58,7 +58,10 @@ export default function ReportModal({ open, videoId, onClose }: ReportModalProps
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center">
+    <div
+      data-testid="report-modal"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center"
+    >
       <div className="bg-[#222] rounded-3xl border border-white/10 shadow-2xl p-6 max-w-sm mx-4">
         {result === 'success' ? (
           <div className="text-center space-y-3">
@@ -93,6 +96,7 @@ export default function ReportModal({ open, videoId, onClose }: ReportModalProps
                 Отмена
               </button>
               <button
+                data-testid="report-submit"
                 onClick={handleSubmit}
                 disabled={sending || reason.trim().length < 10}
                 className="px-4 py-2 rounded-xl bg-red-500 text-white font-medium hover:bg-red-600 transition-colors text-sm disabled:opacity-50"

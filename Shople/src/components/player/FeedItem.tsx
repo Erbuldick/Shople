@@ -9,7 +9,7 @@ import { trackEvent } from '@/lib/analytics'
 import { likeVideo, saveVideo } from '@/lib/api/social'
 import { fetchComments, postComment, deleteComment, getUserProfile } from '@/lib/api/comments'
 import Image from 'next/image'
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { createBrowserClient } from '@/lib/supabase/client'
 import type { FeedItemData, Comment } from '@/types'
 
@@ -73,10 +73,19 @@ export default function FeedItem(props: FeedItemProps) {
   const [ownUserId, setOwnUserId] = useState<string | null>(null)
   const [commentCountState, setCommentCountState] = useState(initialComments)
 
+  // Защита от гонки: два быстрых клика подряд оба видели «уже лайкнут»
+  // и второй удалял запись, только что вставленную первым.
+  const likePendingRef = useRef(false)
+  const savePendingRef = useRef(false)
+
   const handleLike = useCallback(async (id: string) => {
+    if (likePendingRef.current) return
+    likePendingRef.current = true
+
     const supabase = createBrowserClient()
     const { data: { user } } = (await supabase?.auth.getUser()) || { data: { user: null } }
     if (!user) {
+      likePendingRef.current = false
       window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
       return
     }
@@ -88,13 +97,19 @@ export default function FeedItem(props: FeedItemProps) {
       if (result.liked) trackEvent(id, 'video_liked')
     } catch (err: any) {
       console.error('Like error:', err?.message)
+    } finally {
+      likePendingRef.current = false
     }
   }, [])
 
   const handleSave = useCallback(async (id: string) => {
+    if (savePendingRef.current) return
+    savePendingRef.current = true
+
     const supabase = createBrowserClient()
     const { data: { user } } = (await supabase?.auth.getUser()) || { data: { user: null } }
     if (!user) {
+      savePendingRef.current = false
       window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
       return
     }
@@ -106,6 +121,8 @@ export default function FeedItem(props: FeedItemProps) {
       if (result.saved) trackEvent(id, 'video_saved')
     } catch (err: any) {
       console.error('Save error:', err?.message)
+    } finally {
+      savePendingRef.current = false
     }
   }, [])
 

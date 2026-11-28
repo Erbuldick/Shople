@@ -82,6 +82,10 @@ jobs:
           # а сценарии с данными честно скипнутся.
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          # Тестовый пользователь для e2e/auth.spec.ts.
+          # Без этих секретов auth-сценарии честно скипаются.
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
 
       - name: Upload report on failure
         if: failure()
