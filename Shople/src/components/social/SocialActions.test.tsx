@@ -84,4 +84,33 @@ describe('SocialActions', () => {
     // Был лайкнут → клик снимает лайк
     expect(onLike).toHaveBeenCalledWith('v1', false)
   })
+
+  it('не рендерит кнопку жалобы без onReport', () => {
+    render(<SocialActions videoId="v1" />)
+    expect(screen.queryByLabelText('Пожаловаться')).not.toBeInTheDocument()
+  })
+
+  it('рендерит иконку жалобы как три точки', () => {
+    render(<SocialActions videoId="v1" onReport={vi.fn()} />)
+
+    const button = screen.getByLabelText('Пожаловаться')
+    const circles = button.querySelectorAll('svg circle')
+
+    expect(circles).toHaveLength(3)
+    // Точки расположены вертикально и достаточно крупные, чтобы читаться
+    const cy = Array.from(circles).map((c) => Number(c.getAttribute('cy')))
+    expect(cy).toEqual([5, 12, 19])
+    for (const circle of Array.from(circles)) {
+      expect(Number(circle.getAttribute('r'))).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it('вызывает onReport при клике на жалобу', () => {
+    const onReport = vi.fn()
+    render(<SocialActions videoId="v1" onReport={onReport} />)
+
+    fireEvent.click(screen.getByLabelText('Пожаловаться'))
+
+    expect(onReport).toHaveBeenCalledWith('v1')
+  })
 })

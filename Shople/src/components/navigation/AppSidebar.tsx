@@ -67,10 +67,12 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
       }`}
     >
       {/* Логотип — кнопка сворачивания. Не скроллится. */}
-      <div className="p-3 flex-shrink-0">
+      <div className={`flex-shrink-0 ${isCollapsed ? 'p-2' : 'p-3'}`}>
         <button
           onClick={toggle}
-          className="w-full flex items-center gap-3 rounded-2xl p-2 hover:bg-white/5 transition-colors"
+          className={`w-full flex items-center gap-3 rounded-2xl transition-colors hover:bg-white/5 ${
+            isCollapsed ? 'justify-center p-0 h-9' : 'p-2'
+          }`}
           aria-label={isCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
           title={isCollapsed ? 'Развернуть' : 'Свернуть'}
         >
@@ -122,8 +124,8 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
           <div className="mt-4 space-y-1">
             <Link
               href={UPLOAD_ITEM.href}
-              className={`flex items-center gap-3 rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors font-medium ${
-                isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+              className={`flex items-center gap-3 rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors font-medium h-11 ${
+                isCollapsed ? 'justify-center px-0' : 'px-3'
               }`}
               aria-label={UPLOAD_ITEM.label}
               title={isCollapsed ? UPLOAD_ITEM.label : undefined}
@@ -189,8 +191,8 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
               {onLogout && (
                 <button
                   onClick={onLogout}
-                  className={`mt-1 w-full flex items-center gap-3 rounded-xl text-white/40 hover:bg-red-500/10 hover:text-red-400 transition-colors ${
-                    isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+                  className={`mt-1 w-full flex items-center gap-3 rounded-xl text-white/40 hover:bg-red-500/10 hover:text-red-400 transition-colors h-11 ${
+                    isCollapsed ? 'justify-center px-0' : 'px-3'
                   }`}
                   aria-label="Выйти"
                   title={isCollapsed ? 'Выйти' : undefined}
@@ -203,8 +205,8 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
           ) : (
             <Link
               href="/login"
-              className={`flex items-center gap-3 rounded-xl bg-[#222] text-white/70 hover:text-white hover:bg-white/5 transition-colors ${
-                isCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+              className={`flex items-center gap-3 rounded-xl bg-[#222] text-white/70 hover:text-white hover:bg-white/5 transition-colors h-11 ${
+                isCollapsed ? 'justify-center px-0' : 'px-3'
               }`}
               aria-label="Войти"
               title={isCollapsed ? 'Войти' : undefined}
@@ -234,8 +236,8 @@ function NavLink({
   return (
     <Link
       href={href}
-      className={`relative flex items-center gap-3 rounded-xl transition-colors ${
-        collapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+      className={`relative flex items-center gap-3 rounded-xl transition-colors h-11 ${
+        collapsed ? 'justify-center px-0' : 'px-3'
       } ${active ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'}`}
       aria-current={active ? 'page' : undefined}
       aria-label={label}

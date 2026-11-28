@@ -251,10 +251,11 @@ export default function HlsPlayer({
         onClick={handleTogglePlay}
       />
 
-      {/* Play/Pause overlay */}
+      {/* Play/Pause overlay — без затемнения: при переключении видео
+          полупрозрачный слой выглядел как мигание чёрного кадра */}
       {showPlayBtn && (
         <div
-          className="absolute inset-0 flex items-center justify-center bg-black/30 cursor-pointer"
+          className="absolute inset-0 flex items-center justify-center cursor-pointer"
           onClick={handleTogglePlay}
         >
           <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center">

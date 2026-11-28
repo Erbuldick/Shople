@@ -230,8 +230,10 @@ export default function SocialActions({
           aria-label="Пожаловаться"
           title="Пожаловаться на видео"
         >
-          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 5l2 2 2-2-4-2zM10 12l4 0 0-4 4-4zM6 19l12 0-6 3 0-3z" />
+          <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
+            <circle cx="12" cy="5" r="2.4" />
+            <circle cx="12" cy="12" r="2.4" />
+            <circle cx="12" cy="19" r="2.4" />
           </svg>
         </button>
       )}

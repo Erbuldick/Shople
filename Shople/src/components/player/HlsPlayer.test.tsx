@@ -91,4 +91,25 @@ describe('HlsPlayer', () => {
       expect(container.querySelector('[aria-label="Посмотреть видео"]')).toBeNull()
     })
   })
+
+  it('оверлей паузы не затемняет кадр', async () => {
+    const { container } = render(
+      <HlsPlayer hlsUrl="https://cdn.example.com/video.mp4" isActive onPlay={() => {}} />
+    )
+
+    const video = container.querySelector('video') as HTMLVideoElement
+    await act(async () => {
+      video.dispatchEvent(new Event('pause'))
+    })
+
+    // При переключении видео полупрозрачный слой выглядел как мигание —
+    // оверлей должен быть без bg-black/*
+    const overlays = Array.from(container.querySelectorAll('div')).filter((d) =>
+      d.className.includes('absolute inset-0') && d.className.includes('items-center')
+    )
+    expect(overlays.length).toBeGreaterThan(0)
+    for (const overlay of overlays) {
+      expect(overlay.className).not.toMatch(/bg-black/)
+    }
+  })
 })
