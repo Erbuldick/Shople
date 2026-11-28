@@ -60,6 +60,27 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
     }
   }
 
+  const handleUnpublish = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/videos/${video.id}/reject`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data.error || 'Не удалось отозвать')
+        return
+      }
+      router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка сети')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const handleDelete = async () => {
     setBusy(true)
     setError(null)
@@ -118,6 +139,12 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
           {video.view_count.toLocaleString('ru-RU')} 👁
         </span>
 
+        {video.rejection_reason && (
+          <div className="absolute top-10 inset-x-2 z-10 text-[10px] text-red-300 bg-red-500/15 backdrop-blur-sm px-2 py-1 rounded-lg line-clamp-3 overflow-hidden">
+            {video.rejection_reason}
+          </div>
+        )}
+
         {/* Нижнее затемнение — под текстом и кнопками */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/95 via-black/70 to-transparent z-10" />
 
@@ -173,6 +200,24 @@ export default function VideoCardClient({ video }: { video: MyVideo }) {
                   className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white font-medium hover:bg-emerald-600 transition-colors disabled:opacity-50"
                 >
                   Опубликовать
+                </button>
+              )}
+              {video.status === 'published' && (
+                <button
+                  onClick={handleUnpublish}
+                  disabled={busy}
+                  className="text-xs px-2.5 py-1.5 rounded-lg bg-amber-500/25 text-amber-200 font-medium hover:bg-amber-500/40 transition-colors disabled:opacity-50"
+                >
+                  Отозвать
+                </button>
+              )}
+              {video.status === 'rejected' && (
+                <button
+                  onClick={handlePublish}
+                  disabled={busy}
+                  className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white font-medium hover:bg-emerald-600 transition-colors disabled:opacity-50"
+                >
+                  Опубликовать снова
                 </button>
               )}
               <button

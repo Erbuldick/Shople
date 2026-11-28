@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
         description,
         category,
         hls_url: urlData.publicUrl,
-        status: 'published',
+        status: 'draft',
       })
       .select('id, title, status, hls_url, category')
       .single()

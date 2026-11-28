@@ -12,6 +12,7 @@ export interface MyVideo {
   title: string
   description: string | null
   status: 'draft' | 'processing' | 'published' | 'rejected'
+  rejection_reason: string | null
   category: string | null
   hls_url: string | null
   thumbnail_url: string | null
@@ -71,7 +72,7 @@ export async function fetchMyVideos(): Promise<MyVideo[]> {
 
   const { data, error } = await supabase
     .from('videos')
-    .select('id, title, description, status, category, hls_url, thumbnail_url, view_count, created_at, updated_at')
+    .select('id, title, description, status, rejection_reason, category, hls_url, thumbnail_url, view_count, created_at, updated_at')
     .eq('creator_id', user.id)
     .order('created_at', { ascending: false })
 
