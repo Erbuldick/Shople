@@ -76,6 +76,12 @@ jobs:
 
       - name: Run E2E
         run: npm run test:e2e
+        env:
+          # Публичные (publishable) ключи — безопасно хранить в секретах.
+          # Если не заданы, приложение войдёт в graceful-деградацию,
+          # а сценарии с данными честно скипнутся.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
       - name: Upload report on failure
         if: failure()
