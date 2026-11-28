@@ -23,7 +23,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: mocks.createServerClient,
 }))
 
-import { fetchFeedVideos, FEED_CACHE_TAG } from './videos'
+import { fetchFeedVideos, fetchFeedPage, FEED_CACHE_TAG } from './videos'
 
 const videoRow = {
   id: 'v1',
@@ -143,7 +143,8 @@ describe('fetchFeedVideos', () => {
 
     expect(videos.eq).toHaveBeenCalledWith('status', 'published')
     expect(videos.order).toHaveBeenCalledWith('created_at', { ascending: false })
-    expect(videos.limit).toHaveBeenCalledWith(50)
+    // Первая страница: limit + 1 запись, чтобы определить наличие следующей
+    expect(videos.range).toHaveBeenCalledWith(0, 50)
     expect(rpc).toHaveBeenCalledWith('get_video_stats', { p_video_ids: ['v1'] })
 
     expect(result[0]).toMatchObject({
@@ -263,5 +264,101 @@ describe('fetchFeedVideos', () => {
     const [item] = await fetchFeedVideos()
 
     expect(item.products).toEqual([])
+  })
+})
+
+describe('fetchFeedPage — пагинация', () => {
+  let consoleError: ReturnType<typeof vi.spyOn>
+  let consoleWarn: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    mocks.createAnonClient.mockReset()
+    mocks.getCurrentUserId.mockReset()
+    mocks.createServerClient.mockReset()
+
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    mocks.getCurrentUserId.mockResolvedValue(null)
+    mocks.createServerClient.mockResolvedValue(null)
+  })
+
+  afterEach(() => {
+    consoleError.mockRestore()
+    consoleWarn.mockRestore()
+  })
+
+  it('первая страница: range(0, limit), nextOffset = limit когда есть ещё', async () => {
+    // limit = 2 → запрашиваем 3 записи, приходит 3 → есть следующая
+    setupAnon({
+      videos: [
+        { ...videoRow, id: 'v1' },
+        { ...videoRow, id: 'v2' },
+        { ...videoRow, id: 'v3' },
+      ],
+      stats: [],
+    })
+
+    const page = await fetchFeedPage({ offset: 0, limit: 2 })
+
+    expect(page.items).toHaveLength(2)
+    expect(page.nextOffset).toBe(2)
+    expect(page.items.map((i) => i.id)).toEqual(['v1', 'v2'])
+  })
+
+  it('последняя страница: nextOffset = null когда записей меньше limit + 1', async () => {
+    setupAnon({
+      videos: [{ ...videoRow, id: 'v1' }],
+      stats: [],
+    })
+
+    const page = await fetchFeedPage({ offset: 10, limit: 2 })
+
+    expect(page.items).toHaveLength(1)
+    expect(page.nextOffset).toBeNull()
+  })
+
+  it('пустая страница: items пустые, nextOffset = null', async () => {
+    setupAnon({ videos: [], stats: [] })
+
+    const page = await fetchFeedPage({ offset: 100, limit: 20 })
+
+    expect(page.items).toEqual([])
+    expect(page.nextOffset).toBeNull()
+  })
+
+  it('передаёт offset в range', async () => {
+    const { videos } = setupAnon({ videos: [], stats: [] })
+
+    await fetchFeedPage({ offset: 40, limit: 20 })
+
+    // limit + 1 запись, чтобы определить наличие следующей страницы
+    expect(videos.range).toHaveBeenCalledWith(40, 60)
+  })
+
+  it('сортировка trending передаётся в order', async () => {
+    const { videos } = setupAnon({ videos: [], stats: [] })
+
+    await fetchFeedPage({ sort: 'trending', offset: 0, limit: 5 })
+
+    expect(videos.order).toHaveBeenCalledWith('view_count', { ascending: false })
+  })
+
+  it('ограничивает limit диапазоном 1..50', async () => {
+    const { videos } = setupAnon({ videos: [], stats: [] })
+
+    await fetchFeedPage({ offset: 0, limit: 999 })
+    expect(videos.range).toHaveBeenLastCalledWith(0, 50)
+
+    await fetchFeedPage({ offset: 0, limit: 0 })
+    expect(videos.range).toHaveBeenLastCalledWith(0, 1)
+  })
+
+  it('отрицательный offset приводится к нулю', async () => {
+    const { videos } = setupAnon({ videos: [], stats: [] })
+
+    await fetchFeedPage({ offset: -10, limit: 5 })
+
+    expect(videos.range).toHaveBeenCalledWith(0, 5)
   })
 })

@@ -5,20 +5,33 @@ import { getCurrentUserId } from '@/lib/auth/current-user'
 import { fetchVideoStatsWith } from './stats'
 import type { FeedItemData } from '@/types'
 
+/** Сколько видео на первой странице ленты. */
 const FEED_LIMIT = 50
+/** Размер страницы при подгрузке. */
+export const FEED_PAGE_SIZE = 20
 const FEED_CACHE_TAG = 'feed'
 const FEED_REVALIDATE_SECONDS = 20
 
-type Sort = 'recent' | 'trending'
+export type Sort = 'recent' | 'trending'
 
 /** Тип без персональных полей — именно это кешируется. */
 type BaseFeedItem = Omit<FeedItemData, 'isLiked' | 'isSaved'>
+
+export interface FeedPage {
+  items: FeedItemData[]
+  /** Следующий offset или null, если достигнут конец. */
+  nextOffset: number | null
+}
 
 /**
  * Общая (не персональная) часть ленты: видео, товары, агрегаты.
  * Работает на anon-клиенте — без cookies, чтобы результат можно было кешировать.
  */
-async function fetchFeedBase(sort: Sort): Promise<BaseFeedItem[]> {
+async function fetchFeedBase(
+  sort: Sort,
+  offset: number,
+  limit: number
+): Promise<BaseFeedItem[]> {
   const supabase = createAnonClient()
   if (!supabase) return []
 
@@ -52,7 +65,8 @@ async function fetchFeedBase(sort: Sort): Promise<BaseFeedItem[]> {
     `)
     .eq('status', 'published')
     .order(orderField, { ascending: false })
-    .limit(FEED_LIMIT)
+    .order('id', { ascending: false })
+    .range(offset, offset + limit - 1)
 
   if (error) {
     console.error('Error fetching videos:', error.message)
@@ -100,22 +114,14 @@ async function fetchFeedBase(sort: Sort): Promise<BaseFeedItem[]> {
 }
 
 const cachedFeedBase = unstable_cache(
-  async (sort: Sort) => fetchFeedBase(sort),
-  ['feed-base-v1'],
+  async (sort: Sort, offset: number, limit: number) =>
+    fetchFeedBase(sort, offset, limit),
+  ['feed-base-v2'],
   { revalidate: FEED_REVALIDATE_SECONDS, tags: [FEED_CACHE_TAG] }
 )
 
-/**
- * Лента для страницы: общая часть из кеша + персональные лайки/сохранения.
- * При вызове из кешируемого контекста персональные поля не запрашиваются.
- */
-export async function fetchFeedVideos(options?: {
-  sort?: Sort
-  limit?: number
-}): Promise<FeedItemData[]> {
-  const sort: Sort = options?.sort === 'trending' ? 'trending' : 'recent'
-
-  const base = await cachedFeedBase(sort)
+/** Добавляет персональные лайки/сохранения текущего пользователя. */
+async function withPersonal(base: BaseFeedItem[]): Promise<FeedItemData[]> {
   if (!base.length) return []
 
   let userId: string | null = null
@@ -126,14 +132,11 @@ export async function fetchFeedVideos(options?: {
     userId = null
   }
 
-  if (!userId) {
-    return base.map((item) => ({ ...item, isLiked: false, isSaved: false }))
-  }
+  const plain = base.map((item) => ({ ...item, isLiked: false, isSaved: false }))
+  if (!userId) return plain
 
   const supabase = await createClient()
-  if (!supabase) {
-    return base.map((item) => ({ ...item, isLiked: false, isSaved: false }))
-  }
+  if (!supabase) return plain
 
   const videoIds = base.map((v) => v.id)
 
@@ -152,4 +155,40 @@ export async function fetchFeedVideos(options?: {
   }))
 }
 
-export { FEED_CACHE_TAG }
+/**
+ * Лента для страницы: общая часть из кеша + персональные лайки/сохранения.
+ * При вызове из кешируемого контекста персональные поля не запрашиваются.
+ */
+export async function fetchFeedVideos(options?: {
+  sort?: Sort
+  limit?: number
+}): Promise<FeedItemData[]> {
+  const page = await fetchFeedPage({ sort: options?.sort, limit: options?.limit ?? FEED_LIMIT })
+  return page.items
+}
+
+/**
+ * Одна страница ленты с пагинацией по offset.
+ * Запрашивает limit + 1 запись, чтобы понять, есть ли следующая страница.
+ */
+export async function fetchFeedPage(options?: {
+  sort?: Sort
+  offset?: number
+  limit?: number
+}): Promise<FeedPage> {
+  const sort: Sort = options?.sort === 'trending' ? 'trending' : 'recent'
+  const offset = Math.max(0, Math.floor(options?.offset ?? 0))
+  const limit = Math.min(50, Math.max(1, Math.floor(options?.limit ?? FEED_PAGE_SIZE)))
+
+  const base = await cachedFeedBase(sort, offset, limit + 1)
+  const hasMore = base.length > limit
+  const pageItems = hasMore ? base.slice(0, limit) : base
+  const items = await withPersonal(pageItems)
+
+  return {
+    items,
+    nextOffset: hasMore ? offset + limit : null,
+  }
+}
+
+export { FEED_CACHE_TAG, FEED_LIMIT }

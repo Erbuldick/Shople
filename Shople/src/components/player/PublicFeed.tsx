@@ -1,11 +1,14 @@
 'use client'
 
-import { useRef, useEffect, useState, lazy, Suspense } from 'react'
+import { useState, lazy, Suspense } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FeedItemData } from '@/types'
 
 interface PublicFeedProps {
   items: FeedItemData[]
+  /** Offset следующей страницы; null — конец ленты. */
+  nextOffset?: number | null
+  sort?: 'recent' | 'trending'
 }
 
 const LazyFeedContent = lazy(() => import('./PublicFeedContent'))
@@ -16,7 +19,7 @@ const LoadingPlaceholder = () => (
   </div>
 )
 
-export default function PublicFeed({ items }: PublicFeedProps) {
+export default function PublicFeed({ items, nextOffset = null, sort = 'recent' }: PublicFeedProps) {
   const router = useRouter()
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -46,6 +49,8 @@ export default function PublicFeed({ items }: PublicFeedProps) {
         items={items}
         activeIndex={activeIndex}
         setActiveIndex={setActiveIndex}
+        initialNextOffset={nextOffset}
+        sort={sort}
       />
     </Suspense>
   )

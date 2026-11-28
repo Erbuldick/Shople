@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import FeedItem from './FeedItem'
 import { trackEvent } from '@/lib/analytics'
 import { registerView } from '@/lib/api/views'
@@ -10,14 +10,26 @@ interface PublicFeedContentProps {
   items: FeedItemData[]
   activeIndex: number
   setActiveIndex: (index: number) => void
+  /** Offset следующей страницы; null — конец ленты. */
+  initialNextOffset?: number | null
+  sort?: 'recent' | 'trending'
 }
 
+/** За сколько слайдов до конца начинать подгрузку. */
+const PRELOAD_AHEAD = 3
+
 export default function PublicFeedContent({
-  items,
+  items: initialItems,
   activeIndex,
   setActiveIndex,
+  initialNextOffset = null,
+  sort = 'recent',
 }: PublicFeedContentProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const [items, setItems] = useState<FeedItemData[]>(initialItems)
+  const [nextOffset, setNextOffset] = useState<number | null>(initialNextOffset)
+  const [loading, setLoading] = useState(false)
+  const loadingRef = useRef(false)
 
   useEffect(() => {
     const container = containerRef.current
@@ -33,6 +45,38 @@ export default function PublicFeedContent({
     container.addEventListener('scroll', handleScroll, { passive: true })
     return () => container.removeEventListener('scroll', handleScroll)
   }, [setActiveIndex])
+
+  // Подгрузка следующей страницы, когда пользователь приблизился к концу
+  useEffect(() => {
+    if (nextOffset === null) return
+    if (activeIndex < items.length - PRELOAD_AHEAD) return
+    if (loadingRef.current) return
+
+    loadingRef.current = true
+    setLoading(true)
+
+    fetch(`/api/feed?sort=${sort}&offset=${nextOffset}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { items?: FeedItemData[]; nextOffset?: number | null } | null) => {
+        if (!data?.items?.length) {
+          setNextOffset(null)
+          return
+        }
+        setItems((prev) => {
+          const seen = new Set(prev.map((i) => i.id))
+          const fresh = data.items!.filter((i) => !seen.has(i.id))
+          return fresh.length ? [...prev, ...fresh] : prev
+        })
+        setNextOffset(data.nextOffset ?? null)
+      })
+      .catch(() => {
+        // Сеть недоступна — попробуем при следующем скролле
+      })
+      .finally(() => {
+        loadingRef.current = false
+        setLoading(false)
+      })
+  }, [activeIndex, items.length, nextOffset, sort])
 
   const scrollToIndex = useCallback(
     (index: number) => {
@@ -86,6 +130,15 @@ export default function PublicFeedContent({
           </div>
         )
       })}
+
+      {loading && (
+        <div
+          data-testid="feed-loading"
+          className="flex items-center justify-center h-screen bg-black text-white/30 text-sm"
+        >
+          Загрузка…
+        </div>
+      )}
     </div>
   )
 }
