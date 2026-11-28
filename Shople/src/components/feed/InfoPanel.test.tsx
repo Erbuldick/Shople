@@ -1,0 +1,196 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import InfoPanel from './InfoPanel'
+
+const mocks = vi.hoisted(() => ({
+  fetchComments: vi.fn(),
+  postComment: vi.fn(),
+  deleteComment: vi.fn(),
+  getUserProfile: vi.fn(),
+  trackEvent: vi.fn(),
+}))
+
+vi.mock('@/lib/api/comments', () => ({
+  fetchComments: mocks.fetchComments,
+  postComment: mocks.postComment,
+  deleteComment: mocks.deleteComment,
+  getUserProfile: mocks.getUserProfile,
+}))
+
+vi.mock('@/lib/analytics', () => ({ trackEvent: mocks.trackEvent }))
+
+vi.mock('@/lib/supabase/client', () => ({
+  createBrowserClient: () => ({
+    auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
+  }),
+}))
+
+vi.mock('@/components/social/FollowButton', () => ({
+  default: () => <button data-testid="follow-button">Подписаться</button>,
+}))
+
+const baseProps = {
+  videoId: 'v1',
+  authorId: 'author-1',
+  authorName: 'Аня',
+  authorUsername: 'anya',
+  authorAvatar: null,
+  products: [
+    {
+      id: 'p1',
+      title: 'Кроссовки',
+      price: '2 990 ₽',
+      imageUrl: '',
+      deeplink: 'https://ozon.ru/product/1',
+      marketplace: 'ozon' as const,
+      productId: '1',
+    },
+  ],
+  commentCount: 0,
+  activeTab: 'products' as const,
+  onTabChange: vi.fn(),
+}
+
+describe('InfoPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.fetchComments.mockResolvedValue([])
+    mocks.getUserProfile.mockResolvedValue({ id: 'u1' })
+    mocks.postComment.mockResolvedValue({ id: 'c1', text: 'привет', user_id: 'u1' })
+    mocks.deleteComment.mockResolvedValue(true)
+  })
+
+  it('показывает автора и кнопку подписки', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    expect(screen.getByText('Аня')).toBeInTheDocument()
+    expect(screen.getByText('@anya')).toBeInTheDocument()
+    expect(screen.getByTestId('follow-button')).toBeInTheDocument()
+  })
+
+  it('показывает товары на вкладке «Товары»', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    expect(screen.getByText('Кроссовки')).toBeInTheDocument()
+  })
+
+  it('показывает заглушку, когда товаров нет', () => {
+    render(<InfoPanel {...baseProps} products={[]} activeTab="products" />)
+
+    expect(screen.getByText('Товаров пока нет')).toBeInTheDocument()
+  })
+
+  it('переключает вкладку через onTabChange', () => {
+    const onTabChange = vi.fn()
+    render(<InfoPanel {...baseProps} onTabChange={onTabChange} />)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Комментарии' }))
+
+    expect(onTabChange).toHaveBeenCalledWith('comments')
+  })
+
+  it('загружает комментарии при открытии вкладки и сообщает счётчик', async () => {
+    mocks.fetchComments.mockResolvedValue([
+      { id: 'c1', text: 'первый', user_id: 'u2', profiles: { display_name: 'Боря' } },
+      { id: 'c2', text: 'второй', user_id: 'u3', profiles: { display_name: 'Вера' } },
+    ])
+    const onCommentCountChange = vi.fn()
+
+    render(
+      <InfoPanel
+        {...baseProps}
+        activeTab="comments"
+        onCommentCountChange={onCommentCountChange}
+      />
+    )
+
+    await waitFor(() => expect(screen.getByText('первый')).toBeInTheDocument())
+    expect(screen.getByText('второй')).toBeInTheDocument()
+    expect(onCommentCountChange).toHaveBeenCalledWith(2)
+  })
+
+  it('показывает «Комментариев пока нет» для пустого списка', async () => {
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+
+    await waitFor(() => expect(screen.getByText('Комментариев пока нет')).toBeInTheDocument())
+  })
+
+  it('отправляет комментарий и очищает поле', async () => {
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+
+    const input = screen.getByPlaceholderText('Написать комментарий...')
+    fireEvent.change(input, { target: { value: 'новый' } })
+
+    await waitFor(() => expect(mocks.fetchComments).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByLabelText('Отправить комментарий'))
+
+    await waitFor(() => expect(mocks.postComment).toHaveBeenCalledWith('v1', 'новый'))
+    await waitFor(() => expect(screen.getByText('привет')).toBeInTheDocument())
+    expect((input as HTMLInputElement).value).toBe('')
+  })
+
+  it('не отправляет пустой комментарий', async () => {
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+    await waitFor(() => expect(mocks.fetchComments).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByLabelText('Отправить комментарий'))
+
+    expect(mocks.postComment).not.toHaveBeenCalled()
+  })
+
+  it('удаляет свой комментарий', async () => {
+    mocks.fetchComments.mockResolvedValue([
+      { id: 'c1', text: 'мой', user_id: 'u1', profiles: { display_name: 'Я' } },
+    ])
+    const onCommentCountChange = vi.fn()
+
+    render(
+      <InfoPanel
+        {...baseProps}
+        activeTab="comments"
+        onCommentCountChange={onCommentCountChange}
+      />
+    )
+
+    await waitFor(() => expect(screen.getByText('мой')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByLabelText('Удалить комментарий'))
+
+    await waitFor(() => expect(mocks.deleteComment).toHaveBeenCalledWith('c1'))
+    await waitFor(() => expect(screen.queryByText('мой')).not.toBeInTheDocument())
+  })
+
+  it('не показывает удаление для чужих комментариев', async () => {
+    mocks.fetchComments.mockResolvedValue([
+      { id: 'c1', text: 'чужой', user_id: 'u2', profiles: { display_name: 'Боря' } },
+    ])
+
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+
+    await waitFor(() => expect(screen.getByText('чужой')).toBeInTheDocument())
+    expect(screen.queryByLabelText('Удалить комментарий')).not.toBeInTheDocument()
+  })
+
+  it('при смене видео не перезаписывает состояние старым ответом', async () => {
+    let resolveOld: (value: unknown) => void = () => {}
+    mocks.fetchComments.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveOld = resolve })
+    )
+
+    const { rerender } = render(<InfoPanel {...baseProps} activeTab="comments" />)
+    await waitFor(() => expect(mocks.fetchComments).toHaveBeenCalledWith('v1'))
+
+    // Переключились на другое видео, пока запрос ещё летел
+    mocks.fetchComments.mockResolvedValue([
+      { id: 'c2', text: 'новое видео', user_id: 'u2', profiles: { display_name: 'Вера' } },
+    ])
+    rerender(<InfoPanel {...baseProps} videoId="v2" activeTab="comments" />)
+
+    // Старый ответ приходит позже
+    resolveOld([{ id: 'c1', text: 'старое видео', user_id: 'u2', profiles: { display_name: 'Боря' } }])
+
+    await waitFor(() => expect(screen.getByText('новое видео')).toBeInTheDocument())
+    expect(screen.queryByText('старое видео')).not.toBeInTheDocument()
+  })
+})
