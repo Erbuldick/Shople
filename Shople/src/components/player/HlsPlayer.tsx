@@ -28,6 +28,12 @@ export default function HlsPlayer({
   const [isPlaying, setIsPlaying] = useState(true)
   // По умолчанию пробуем играть СО ЗВУКОМ; если браузер запретит — уйдём в muted
   const [isMuted, setIsMuted] = useState(false)
+  /**
+   * Звук выключен не пользователем, а браузером (autoplay policy).
+   * Только в этом случае первый клик по странице возвращает звук.
+   * Ручное выключение через кнопку не должно перехватываться глобальным кликом.
+   */
+  const [autoMuted, setAutoMuted] = useState(false)
   const [showPlayBtn, setShowPlayBtn] = useState(false)
 
   /**
@@ -42,6 +48,7 @@ export default function HlsPlayer({
       video.muted = false
       await video.play()
       setIsMuted(false)
+      setAutoMuted(false)
       setIsPlaying(true)
       setShowPlayBtn(false)
       return
@@ -52,6 +59,7 @@ export default function HlsPlayer({
     try {
       video.muted = true
       setIsMuted(true)
+      setAutoMuted(true)
       await video.play()
       setIsPlaying(true)
       setShowPlayBtn(false)
@@ -61,20 +69,20 @@ export default function HlsPlayer({
     }
   }, [])
 
-  // После первого взаимодействия со страницей включаем звук
+  // Возвращаем звук после первого взаимодействия — но только если его
+  // заблокировал браузер, а не пользователь кнопкой.
   useEffect(() => {
-    if (!isMuted) return
+    if (!autoMuted) return
 
     const unmute = () => {
       const video = videoRef.current
       if (!video) return
       video.muted = false
       setIsMuted(false)
+      setAutoMuted(false)
       if (video.paused) {
         video.play().catch(() => {})
       }
-      document.removeEventListener('pointerdown', unmute)
-      document.removeEventListener('keydown', unmute)
     }
 
     document.addEventListener('pointerdown', unmute)
@@ -84,14 +92,17 @@ export default function HlsPlayer({
       document.removeEventListener('pointerdown', unmute)
       document.removeEventListener('keydown', unmute)
     }
-  }, [isMuted])
+  }, [autoMuted])
 
   const toggleMute = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
     const video = videoRef.current
     if (!video) return
-    video.muted = !video.muted
-    setIsMuted(video.muted)
+    const nextMuted = !video.muted
+    video.muted = nextMuted
+    setIsMuted(nextMuted)
+    // Ручное управление звуком отменяет «автоматический» возврат звука
+    setAutoMuted(false)
   }, [])
 
   const handleTogglePlay = useCallback(

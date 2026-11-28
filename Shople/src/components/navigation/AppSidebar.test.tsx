@@ -80,6 +80,26 @@ describe('AppSidebar', () => {
     expect(toggle.className).toContain('justify-center')
   })
 
+  it('у логотипа одинаковый hover-размер в обоих режимах (p-2)', async () => {
+    const { container } = renderSidebar()
+
+    const expandedToggle = screen.getByLabelText('Свернуть меню')
+    expect(expandedToggle.className).toContain('p-2')
+    // Сплюснутость давал p-0/h-9 — кнопка была ниже иконки
+    expect(expandedToggle.className).not.toContain('p-0')
+    expect(expandedToggle.className).not.toContain('h-9')
+
+    await act(async () => {
+      fireEvent.click(expandedToggle)
+    })
+
+    const collapsedToggle = screen.getByLabelText('Развернуть меню')
+    expect(collapsedToggle.className).toContain('p-2')
+    expect(collapsedToggle.className).not.toContain('p-0')
+    expect(collapsedToggle.className).not.toContain('h-9')
+    expect(container.querySelector('aside')?.className).toContain('w-[72px]')
+  })
+
   it('показывает кнопку выхода и вызывает onLogout', async () => {
     const onLogout = vi.fn()
     render(<AppSidebar user={user} onLogout={onLogout} />)

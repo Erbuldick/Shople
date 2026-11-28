@@ -112,4 +112,53 @@ describe('HlsPlayer', () => {
       expect(overlay.className).not.toMatch(/bg-black/)
     }
   })
+
+  it('ручное выключение звука не сбрасывается кликом по странице', async () => {
+    const { container } = render(
+      <HlsPlayer hlsUrl="https://cdn.example.com/video.mp4" isActive onPlay={() => {}} />
+    )
+
+    const video = container.querySelector('video') as HTMLVideoElement
+    await act(async () => {
+      video.dispatchEvent(new Event('playing'))
+    })
+
+    // Выключаем звук кнопкой
+    const muteButton = container.querySelector('[aria-label="Выключить звук"]') as HTMLButtonElement
+    await act(async () => {
+      muteButton.click()
+    })
+
+    // Клик в любом месте страницы не должен возвращать звук
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+
+    expect(video.muted).toBe(true)
+    expect(container.querySelector('[aria-label="Включить звук"]')).toBeTruthy()
+  })
+
+  it('кнопка звука включает его обратно после выключения', async () => {
+    const { container } = render(
+      <HlsPlayer hlsUrl="https://cdn.example.com/video.mp4" isActive onPlay={() => {}} />
+    )
+
+    const video = container.querySelector('video') as HTMLVideoElement
+    await act(async () => {
+      video.dispatchEvent(new Event('playing'))
+    })
+
+    const mute = container.querySelector('[aria-label="Выключить звук"]') as HTMLButtonElement
+    await act(async () => {
+      mute.click()
+    })
+    expect(video.muted).toBe(true)
+
+    const unmute = container.querySelector('[aria-label="Включить звук"]') as HTMLButtonElement
+    await act(async () => {
+      unmute.click()
+    })
+
+    expect(video.muted).toBe(false)
+  })
 })

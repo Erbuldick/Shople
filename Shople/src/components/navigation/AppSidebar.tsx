@@ -70,8 +70,8 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
       <div className={`flex-shrink-0 ${isCollapsed ? 'p-2' : 'p-3'}`}>
         <button
           onClick={toggle}
-          className={`w-full flex items-center gap-3 rounded-2xl transition-colors hover:bg-white/5 ${
-            isCollapsed ? 'justify-center p-0 h-9' : 'p-2'
+          className={`w-full flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-white/5 ${
+            isCollapsed ? 'justify-center' : ''
           }`}
           aria-label={isCollapsed ? 'Развернуть меню' : 'Свернуть меню'}
           title={isCollapsed ? 'Развернуть' : 'Свернуть'}
