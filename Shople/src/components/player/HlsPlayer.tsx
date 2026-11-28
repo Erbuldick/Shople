@@ -13,6 +13,18 @@ interface HlsPlayerProps {
   autoPlay?: boolean
   /** preload для <video>: активному — auto, соседям — metadata */
   preload?: 'none' | 'metadata' | 'auto'
+  /**
+   * Глобальное состояние звука (controlled). Если не передано — плеер
+   * держит собственное состояние, как в модалке предпросмотра.
+   */
+  muted?: boolean
+  /**
+   * Смена звука. persist=false означает «это не выбор пользователя»
+   * (например, браузер запретил автоплей со звуком).
+   */
+  onMutedChange?: (next: boolean, options?: { persist?: boolean }) => void
+  /** Скрыть встроенную кнопку звука (когда она вынесена в панель). */
+  hideMuteButton?: boolean
 }
 
 export default function HlsPlayer({
@@ -22,16 +34,32 @@ export default function HlsPlayer({
   onPause,
   autoPlay = false,
   preload = 'metadata',
+  muted: mutedProp,
+  onMutedChange,
+  hideMuteButton = false,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
   const [isPlaying, setIsPlaying] = useState(true)
-  // По умолчанию пробуем играть СО ЗВУКОМ; если браузер запретит — уйдём в muted
-  const [isMuted, setIsMuted] = useState(false)
+  // Собственное состояние нужно, только если родитель не управляет звуком
+  const [internalMuted, setInternalMuted] = useState(false)
+  const isControlled = mutedProp !== undefined
+  const isMuted = isControlled ? mutedProp : internalMuted
+
+  const applyMuted = useCallback(
+    (next: boolean, options?: { persist?: boolean }) => {
+      if (isControlled) {
+        onMutedChange?.(next, options)
+      } else {
+        setInternalMuted(next)
+      }
+    },
+    [isControlled, onMutedChange]
+  )
+
   /**
    * Звук выключен не пользователем, а браузером (autoplay policy).
    * Только в этом случае первый клик по странице возвращает звук.
-   * Ручное выключение через кнопку не должно перехватываться глобальным кликом.
    */
   const [autoMuted, setAutoMuted] = useState(false)
   const [showPlayBtn, setShowPlayBtn] = useState(false)
@@ -44,11 +72,24 @@ export default function HlsPlayer({
     const video = videoRef.current
     if (!video) return
 
+    // Пользователь выключил звук — не пытаемся его вернуть
+    if (isMuted) {
+      try {
+        video.muted = true
+        await video.play()
+        setIsPlaying(true)
+        setShowPlayBtn(false)
+        return
+      } catch {
+        setIsPlaying(false)
+        setShowPlayBtn(true)
+        return
+      }
+    }
+
     try {
       video.muted = false
       await video.play()
-      setIsMuted(false)
-      setAutoMuted(false)
       setIsPlaying(true)
       setShowPlayBtn(false)
       return
@@ -58,7 +99,7 @@ export default function HlsPlayer({
 
     try {
       video.muted = true
-      setIsMuted(true)
+      applyMuted(true, { persist: false })
       setAutoMuted(true)
       await video.play()
       setIsPlaying(true)
@@ -67,10 +108,17 @@ export default function HlsPlayer({
       setIsPlaying(false)
       setShowPlayBtn(true)
     }
-  }, [])
+  }, [isMuted, applyMuted])
+
+  // Синхронизируем DOM с внешним состоянием звука
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.muted = isMuted
+  }, [isMuted])
 
   // Возвращаем звук после первого взаимодействия — но только если его
-  // заблокировал браузер, а не пользователь кнопкой.
+  // заблокировал браузер, а не пользователь.
   useEffect(() => {
     if (!autoMuted) return
 
@@ -78,11 +126,13 @@ export default function HlsPlayer({
       const video = videoRef.current
       if (!video) return
       video.muted = false
-      setIsMuted(false)
+      applyMuted(false, { persist: false })
       setAutoMuted(false)
       if (video.paused) {
         video.play().catch(() => {})
       }
+      document.removeEventListener('pointerdown', unmute)
+      document.removeEventListener('keydown', unmute)
     }
 
     document.addEventListener('pointerdown', unmute)
@@ -92,18 +142,18 @@ export default function HlsPlayer({
       document.removeEventListener('pointerdown', unmute)
       document.removeEventListener('keydown', unmute)
     }
-  }, [autoMuted])
+  }, [autoMuted, applyMuted])
 
   const toggleMute = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
     const video = videoRef.current
     if (!video) return
-    const nextMuted = !video.muted
+    const nextMuted = !isMuted
     video.muted = nextMuted
-    setIsMuted(nextMuted)
+    applyMuted(nextMuted)
     // Ручное управление звуком отменяет «автоматический» возврат звука
     setAutoMuted(false)
-  }, [])
+  }, [isMuted, applyMuted])
 
   const handleTogglePlay = useCallback(
     (e: React.MouseEvent) => {
@@ -277,12 +327,13 @@ export default function HlsPlayer({
         </div>
       )}
 
-      {/* Mute button — top right */}
-      <button
-        onClick={toggleMute}
-        className="absolute top-3 right-3 w-10 h-10 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white/70 hover:text-white transition-colors"
-        aria-label={isMuted ? 'Включить звук' : 'Выключить звук'}
-      >
+      {/* Mute button — top right (скрывается, когда вынесена в панель) */}
+      {!hideMuteButton && (
+        <button
+          onClick={toggleMute}
+          className="absolute top-3 right-3 w-10 h-10 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white/70 hover:text-white transition-colors"
+          aria-label={isMuted ? 'Включить звук' : 'Выключить звук'}
+        >
         {isMuted ? (
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
@@ -292,8 +343,9 @@ export default function HlsPlayer({
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
           </svg>
-        )}
-      </button>
+          )}
+        </button>
+      )}
     </div>
   )
 }
