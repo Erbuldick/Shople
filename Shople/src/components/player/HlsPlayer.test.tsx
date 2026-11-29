@@ -222,4 +222,26 @@ describe('HlsPlayer', () => {
     expect(container.querySelector('[aria-label="Выключить звук"]')).toBeNull()
     expect(container.querySelector('[aria-label="Включить звук"]')).toBeNull()
   })
+
+  it('ставит постер, чтобы не мигать чёрным кадром', () => {
+    const { container } = render(
+      <HlsPlayer
+        hlsUrl="https://cdn.example.com/video.mp4"
+        isActive
+        poster="https://cdn.example.com/thumb.jpg"
+      />
+    )
+
+    const video = container.querySelector('video') as HTMLVideoElement
+    expect(video.getAttribute('poster')).toBe('https://cdn.example.com/thumb.jpg')
+  })
+
+  it('не ставит постер, если он не передан', () => {
+    const { container } = render(
+      <HlsPlayer hlsUrl="https://cdn.example.com/video.mp4" isActive />
+    )
+
+    const video = container.querySelector('video') as HTMLVideoElement
+    expect(video.getAttribute('poster')).toBeNull()
+  })
 })

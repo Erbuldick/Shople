@@ -75,8 +75,9 @@ export default function VideoScroller({
       style={{ scrollSnapType: 'y mandatory' }}
     >
       {items.map((item, index) => {
-        // Рендерим только активный слайд и соседей — иначе все плееры сразу
-        const inWindow = Math.abs(index - activeIndex) <= 1
+        // Держим смонтированными активный слайд и двух соседей с каждой стороны:
+        // при перелистывании плеер уже готов и кадр не мигает чёрным.
+        const inWindow = Math.abs(index - activeIndex) <= 2
 
         return (
           <div

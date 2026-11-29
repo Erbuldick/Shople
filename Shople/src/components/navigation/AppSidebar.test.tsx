@@ -100,6 +100,29 @@ describe('AppSidebar', () => {
     expect(container.querySelector('aside')?.className).toContain('w-[72px]')
   })
 
+  it('держит фиксированную высоту шапки и карточки профиля', async () => {
+    const { container } = renderSidebar()
+    const aside = container.querySelector('aside')!
+
+    // Шапка логотипа: высота не зависит от режима
+    const header = aside.children[0] as HTMLElement
+    expect(header.className).toContain('h-[68px]')
+
+    // Карточка профиля — h-14 в обоих режимах
+    const card = aside.querySelector('.bg-\\[\\#222\\]') as HTMLElement
+    expect(card.className).toContain('h-14')
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Свернуть меню'))
+    })
+
+    const headerCollapsed = aside.children[0] as HTMLElement
+    expect(headerCollapsed.className).toContain('h-[68px]')
+
+    const cardCollapsed = aside.querySelector('.bg-\\[\\#222\\]') as HTMLElement
+    expect(cardCollapsed.className).toContain('h-14')
+  })
+
   it('показывает кнопку выхода и вызывает onLogout', async () => {
     const onLogout = vi.fn()
     render(<AppSidebar user={user} onLogout={onLogout} />)

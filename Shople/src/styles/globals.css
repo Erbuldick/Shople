@@ -169,27 +169,6 @@
     display: none;
   }
 
-  /* Плавная смена содержимого боковой панели при листании ленты */
-  .panel-fade {
-    animation: panelFade 150ms ease-out;
-  }
-
-  @keyframes panelFade {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .panel-fade,
-    .panel-fade * {
-      animation: none !important;
-      transition: none !important;
-    }
-  }
+  /* При смене видео панель не должна мигать: контент меняется без анимации
+     прозрачности — иначе карточки товаров «вспыхивают» при листании. */
 }

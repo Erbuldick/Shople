@@ -130,4 +130,23 @@ describe('VideoActions', () => {
 
     expect(screen.getByText('7')).toBeInTheDocument()
   })
+
+  it('синхронизирует состояние при смене видео без перемонтирования', () => {
+    const { rerender } = render(<VideoActions {...baseProps} />)
+    expect(screen.getByText('10')).toBeInTheDocument()
+
+    // Новое видео: лайк уже стоит, счётчики другие
+    rerender(
+      <VideoActions
+        {...baseProps}
+        item={{ id: 'v2', likeCount: 42, saveCount: 5, isLiked: true, isSaved: true }}
+      />
+    )
+
+    expect(screen.getByText('42')).toBeInTheDocument()
+    expect(screen.getByText('5')).toBeInTheDocument()
+    // Кнопка лайка отражает isLiked нового видео
+    const like = screen.getByLabelText('Нравится')
+    expect(like.className).toContain('group')
+  })
 })

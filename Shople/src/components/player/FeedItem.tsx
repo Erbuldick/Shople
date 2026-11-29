@@ -52,8 +52,10 @@ export default function FeedItem(props: FeedItemProps) {
     authorName,
     authorUsername,
     authorAvatar,
+    title,
     description,
     viewCount,
+    thumbnailUrl,
     products = [],
     likeCount: initialLikes = 0,
     saveCount: initialSaves = 0,
@@ -157,6 +159,7 @@ export default function FeedItem(props: FeedItemProps) {
           onMutedChange={onMutedChange}
           hideMuteButton
           controlsRef={controlsRef}
+          poster={thumbnailUrl}
         />
       </div>
 

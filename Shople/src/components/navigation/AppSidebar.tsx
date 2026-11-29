@@ -66,8 +66,13 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
         isCollapsed ? 'w-[72px]' : 'w-[248px]'
       }`}
     >
-      {/* Логотип — кнопка сворачивания. Не скроллится. */}
-      <div className={`flex-shrink-0 ${isCollapsed ? 'p-2' : 'p-3'}`}>
+      {/* Логотип — кнопка сворачивания. Не скроллится.
+          Высота контейнера фиксирована, чтобы при сворачивании ничего не прыгало. */}
+      <div
+        className={`flex-shrink-0 h-[68px] flex items-center ${
+          isCollapsed ? 'px-2' : 'px-3'
+        }`}
+      >
         <button
           onClick={toggle}
           className={`w-full flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-white/5 ${
@@ -171,8 +176,8 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
           {isLoggedIn ? (
             <>
               <div
-                className={`flex items-center gap-3 bg-[#222] rounded-2xl ${
-                  isCollapsed ? 'justify-center p-2' : 'p-3'
+                className={`flex items-center gap-3 bg-[#222] rounded-2xl h-14 ${
+                  isCollapsed ? 'justify-center px-2' : 'px-3'
                 }`}
               >
                 <span className="w-8 h-8 flex-shrink-0 rounded-full bg-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] text-sm font-bold">

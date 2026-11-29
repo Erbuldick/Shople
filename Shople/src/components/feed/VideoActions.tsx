@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ActionRail from './ActionRail'
 import { trackEvent } from '@/lib/analytics'
 import { likeVideo, saveVideo } from '@/lib/api/social'
@@ -53,6 +53,15 @@ export default function VideoActions({
 
   const likePendingRef = useRef(false)
   const savePendingRef = useRef(false)
+
+  // При листании компонент НЕ перемонтируется (иначе картинки и панель мигают),
+  // поэтому состояние синхронизируем вручную с данными нового видео.
+  useEffect(() => {
+    setLiked(item.isLiked)
+    setSaved(item.isSaved)
+    setLikeCount(item.likeCount)
+    setSaveCount(item.saveCount)
+  }, [item.id, item.isLiked, item.isSaved, item.likeCount, item.saveCount])
 
   const requireAuth = useCallback(async (): Promise<boolean> => {
     const supabase = createBrowserClient()

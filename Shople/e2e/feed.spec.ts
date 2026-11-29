@@ -79,8 +79,14 @@ test.describe('Лента', () => {
 
   test('E4: вкладка «Товары» открывает карточку товара', async ({ page }) => {
     await page.goto('/')
+
+    // Лента монтируется ленивым чанком — ждём панель, а не проверяем сразу
     const productsTab = page.getByRole('tab', { name: 'Товары' }).first()
-    test.skip((await productsTab.count()) === 0, 'Нет видео с товарами')
+    const hasTab = await productsTab
+      .waitFor({ state: 'visible', timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false)
+    test.skip(!hasTab, 'Нет видео с товарами')
 
     await productsTab.click()
     // Появляется либо карточка товара, либо подпись об отсутствии

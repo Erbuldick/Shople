@@ -25,6 +25,8 @@ interface HlsPlayerProps {
   onMutedChange?: (next: boolean, options?: { persist?: boolean }) => void
   /** Скрыть встроенную кнопку звука (когда она вынесена в панель). */
   hideMuteButton?: boolean
+  /** Кадр-заглушка, пока видео не загрузилось (убирает чёрное мигание). */
+  poster?: string | null
   /**
    * Публикует управление активным плеером наружу (горячие клавиши).
    * Заполняется только когда слайд активен.
@@ -43,6 +45,7 @@ export default function HlsPlayer({
   onMutedChange,
   hideMuteButton = false,
   controlsRef,
+  poster = null,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -332,6 +335,7 @@ export default function HlsPlayer({
         playsInline
         loop
         preload={preload}
+        poster={poster ?? undefined}
         onClick={handleTogglePlay}
       />
 

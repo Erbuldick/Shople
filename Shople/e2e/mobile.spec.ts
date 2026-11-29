@@ -41,10 +41,13 @@ test.describe('Мобильная лента', () => {
   test('E10: открытие листа «Комментарии» и закрытие', async ({ page }) => {
     await page.goto('/')
 
-    // На мобильном лист открывает кнопка «Товары/Комментарии» внизу,
-    // а не кнопка с теми же подписями в SocialActions справа
+    // Лента грузится ленивым чанком — дожидаемся кнопки, а не проверяем сразу
     const commentsBtn = page.getByRole('button', { name: /^💬 Комментарии/ }).first()
-    test.skip((await commentsBtn.count()) === 0, 'Нет кнопки комментариев')
+    const hasButton = await commentsBtn
+      .waitFor({ state: 'visible', timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false)
+    test.skip(!hasButton, 'Нет кнопки комментариев')
 
     // SSR-кнопка может не успеть получить обработчик — кликаем с повтором
     const closeBtn = page.getByRole('button', { name: 'Закрыть панель' })

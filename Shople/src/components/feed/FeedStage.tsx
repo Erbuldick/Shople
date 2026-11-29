@@ -114,7 +114,6 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
         {activeItem && (
           <div className="hidden lg:flex h-[calc(100vh-2rem)] flex-shrink-0">
             <VideoActions
-              key={activeItem.id}
               item={{
                 id: activeItem.id,
                 likeCount: activeItem.likeCount ?? 0,
@@ -141,7 +140,6 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
       {activeItem && (
         <div className="hidden lg:flex h-[calc(100vh-2rem)] w-[320px] xl:w-[360px] flex-shrink-0 my-4 mr-4 min-w-0">
           <InfoPanel
-            key={activeItem.id}
             videoId={activeItem.id}
             authorId={activeItem.authorId}
             authorName={activeItem.authorName}

@@ -17,23 +17,25 @@ function makeItems(count: number): FeedItemData[] {
 }
 
 describe('VideoScroller — оконный рендер', () => {
-  it('при 20 видео монтирует только активный слайд и соседей', () => {
+  it('при 20 видео монтирует активный слайд и двух соседей', () => {
     render(<VideoScroller items={makeItems(20)} activeIndex={0} onActiveChange={vi.fn()} />)
 
-    // Окно [−1, +1] от 0 → 2 элемента
-    expect(screen.getAllByTestId('feed-item')).toHaveLength(2)
-  })
-
-  it('в середине списка монтирует три плеера', () => {
-    render(<VideoScroller items={makeItems(20)} activeIndex={10} onActiveChange={vi.fn()} />)
-
+    // Окно ±2 от 0 → 3 элемента (0, 1, 2)
     expect(screen.getAllByTestId('feed-item')).toHaveLength(3)
   })
 
-  it('на последнем видео монтирует два плеера', () => {
+  it('в середине списка монтирует пять плееров', () => {
+    render(<VideoScroller items={makeItems(20)} activeIndex={10} onActiveChange={vi.fn()} />)
+
+    // Окно ±2 → 8..12
+    expect(screen.getAllByTestId('feed-item')).toHaveLength(5)
+  })
+
+  it('на последнем видео монтирует три плеера', () => {
     render(<VideoScroller items={makeItems(20)} activeIndex={19} onActiveChange={vi.fn()} />)
 
-    expect(screen.getAllByTestId('feed-item')).toHaveLength(2)
+    // Окно ±2 → 17, 18, 19
+    expect(screen.getAllByTestId('feed-item')).toHaveLength(3)
   })
 
   it('сохраняет высоту слайдов заглушками', () => {
