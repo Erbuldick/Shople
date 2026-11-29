@@ -145,7 +145,7 @@ export default function FeedItem(props: FeedItemProps) {
   )
 
   return (
-    <div className="relative w-full h-[100dvh] lg:h-screen bg-black overflow-hidden">
+    <div className="relative w-full h-full bg-black overflow-hidden">
       {/* Видео на весь слайд */}
       <div className="w-full h-full">
         <HlsPlayer
@@ -160,8 +160,8 @@ export default function FeedItem(props: FeedItemProps) {
         />
       </div>
 
-      {/* Описание — оверлей снизу */}
-      <div className="absolute bottom-0 left-0 right-0 p-4 pb-24 lg:pb-6 bg-gradient-to-t from-black/80 to-transparent pointer-events-none">
+      {/* Описание — оверлей снизу, внутри «экрана телефона» */}
+      <div className="absolute bottom-0 left-0 right-0 p-4 pb-24 lg:pb-5 bg-gradient-to-t from-black/80 to-transparent pointer-events-none">
         <p className="text-white text-sm font-medium line-clamp-2">
           {description || authorName || ''}
         </p>

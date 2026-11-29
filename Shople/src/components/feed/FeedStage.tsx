@@ -82,8 +82,9 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
   const activeItem = items[activeIndex]
 
   return (
-    <div className="flex h-screen w-full bg-black">
-      <div className="relative flex-1 min-w-0">
+    <div className="flex h-screen w-full bg-black lg:items-center lg:justify-center lg:gap-4 lg:px-4">
+      {/* «Экран телефона»: на десктопе — рамка 9/16 по высоте экрана */}
+      <div className="relative w-full h-full lg:h-[calc(100vh-2rem)] lg:w-auto lg:aspect-[9/16] lg:flex-shrink-0 lg:overflow-hidden lg:rounded-[2rem] lg:shadow-2xl">
         <VideoScroller
           items={items}
           activeIndex={activeIndex}
@@ -96,8 +97,9 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
         />
       </div>
 
+      {/* Кнопки и информация — справа от видео, не скроллятся */}
       {activeItem && (
-        <div className="hidden lg:flex h-full py-4 pr-4">
+        <div className="hidden lg:flex h-[calc(100vh-2rem)] flex-shrink-0">
           <SidePanel
             key={activeItem.id}
             item={{

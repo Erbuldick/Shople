@@ -71,7 +71,7 @@ export default function VideoScroller({
     <div
       ref={containerRef}
       data-testid="feed-scroller"
-      className="w-full h-full overflow-y-auto bg-black"
+      className="w-full h-full overflow-y-auto bg-black scrollbar-hide"
       style={{ scrollSnapType: 'y mandatory' }}
     >
       {items.map((item, index) => {
@@ -83,7 +83,7 @@ export default function VideoScroller({
             key={item.id}
             data-active={index === activeIndex}
             data-index={index}
-            className="relative w-full h-screen snap-start snap-always"
+            className="relative w-full h-full snap-start snap-always"
           >
             {inWindow ? (
               <FeedItem
@@ -102,7 +102,7 @@ export default function VideoScroller({
               />
             ) : (
               // Заглушка сохраняет высоту слайда и работу scroll-snap
-              <div className="w-full h-screen bg-black" aria-hidden />
+              <div className="w-full h-full bg-black" aria-hidden />
             )}
           </div>
         )
