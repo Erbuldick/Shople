@@ -138,7 +138,7 @@ test.describe('Фиксированная панель', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
 
-    const panel = page.getByTestId('side-panel')
+    const panel = page.getByTestId('info-panel')
     test.skip((await panel.count()) === 0, 'Панель недоступна (пустая лента или мобильный вид)')
     test.skip(!(await isDesktop(page)), 'Только десктоп')
 
@@ -162,10 +162,11 @@ test.describe('Фиксированная панель', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
 
-    test.skip((await page.getByTestId('side-panel').count()) === 0, 'Панель недоступна')
+    test.skip((await page.getByTestId('info-panel').count()) === 0, 'Панель недоступна')
     test.skip(!(await isDesktop(page)), 'Только десктоп')
 
-    await expect(page.getByTestId('side-panel')).toHaveCount(1)
+    await expect(page.getByTestId('info-panel')).toHaveCount(1)
+    await expect(page.getByTestId('action-rail')).toHaveCount(1)
 
     // Внутри активного слайда кнопок действий быть не должно (они в панели)
     const visibleInSlide = await page.evaluate(() => {

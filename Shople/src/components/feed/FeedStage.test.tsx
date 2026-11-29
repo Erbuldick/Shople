@@ -13,12 +13,18 @@ vi.mock('./VideoScroller', () => ({
   ),
 }))
 
-vi.mock('./SidePanel', () => ({
-  default: ({ item }: { item: { id: string; authorName?: string } }) => (
-    <aside data-testid="side-panel">
-      <span data-testid="panel-video">{item.id}</span>
-      <span data-testid="panel-author">{item.authorName}</span>
-    </aside>
+vi.mock('./VideoActions', () => ({
+  default: ({ item }: { item: { id: string } }) => (
+    <div data-testid="video-actions">{item.id}</div>
+  ),
+}))
+
+vi.mock('./InfoPanel', () => ({
+  default: ({ authorName, videoId }: { authorName?: string | null; videoId: string }) => (
+    <div data-testid="info-panel">
+      <span data-testid="panel-video">{videoId}</span>
+      <span data-testid="panel-author">{authorName}</span>
+    </div>
   ),
 }))
 
@@ -64,13 +70,15 @@ describe('FeedStage', () => {
     render(<FeedStage items={makeItems(3)} />)
 
     expect(screen.getByTestId('video-scroller')).toBeInTheDocument()
-    expect(screen.getByTestId('side-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('video-actions')).toBeInTheDocument()
+    expect(screen.getByTestId('info-panel')).toBeInTheDocument()
   })
 
   it('панель одна на всю ленту, а не на каждый слайд', () => {
     render(<FeedStage items={makeItems(5)} />)
 
-    expect(screen.getAllByTestId('side-panel')).toHaveLength(1)
+    expect(screen.getAllByTestId('video-actions')).toHaveLength(1)
+    expect(screen.getAllByTestId('info-panel')).toHaveLength(1)
     expect(screen.getAllByTestId('video-scroller')).toHaveLength(1)
   })
 

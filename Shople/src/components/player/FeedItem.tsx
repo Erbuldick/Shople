@@ -30,7 +30,7 @@ interface FeedItemProps extends FeedItemData {
  * Слайд ленты для мобильных (`< lg`): видео + поверх него кнопки
  * и bottom-sheet с товарами/комментариями.
  *
- * Десктопная версия живёт в SidePanel и не скроллится вместе с видео.
+ * Десктопная версия живёт в VideoActions и InfoPanel — они не скроллятся с видео.
  */
 export default function FeedItem(props: FeedItemProps) {
   const {

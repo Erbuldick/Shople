@@ -80,7 +80,7 @@ test.describe('Auth: действия в ленте', () => {
     await openFeed(page)
 
     // Кнопки живут в фиксированной панели, а не в слайде
-    const panel = page.getByTestId('side-panel')
+    const panel = page.getByTestId('action-rail')
     const likeButton = panel.locator('button[aria-label="Нравится"]').first()
     test.skip((await likeButton.count()) === 0, 'в ленте нет видео')
 
@@ -91,46 +91,53 @@ test.describe('Auth: действия в ленте', () => {
     await likeButton.dispatchEvent('click')
     await expect(counter).not.toHaveText(before, { timeout: 15_000 })
 
-    // Даём запросу завершиться: во время него повторный клик игнорируется
-    await page.waitForTimeout(1500)
-
-    await likeButton.dispatchEvent('click')
-    await expect(counter).toHaveText(before, { timeout: 15_000 })
+    // Пока запрос в полёте, повторный клик игнорируется — пробуем, пока
+    // состояние не вернётся (сеть может отвечать медленно)
+    await expect
+      .poll(
+        async () => {
+          await likeButton.dispatchEvent('click')
+          await page.waitForTimeout(800)
+          return (await counter.innerText()).trim()
+        },
+        { timeout: 20_000, intervals: [1000] }
+      )
+      .toBe(before)
   })
 
   test('A6: комментарий отправляется и удаляется (панель справа)', async ({ page }) => {
     await login(page)
     await openFeed(page)
 
-    const panel = page.getByTestId('side-panel')
-    const commentsTab = panel.getByRole('tab', { name: 'Комментарии' })
+    const info = page.getByTestId('info-panel')
+    const commentsTab = info.getByRole('tab', { name: 'Комментарии' })
     if ((await commentsTab.count()) > 0) {
       await commentsTab.first().dispatchEvent('click')
     }
 
-    const input = panel.getByPlaceholder('Написать комментарий...').first()
+    const input = info.getByPlaceholder('Написать комментарий...').first()
     test.skip((await input.count()) === 0, 'панель комментариев недоступна')
 
     const text = `e2e-комментарий ${Date.now()}`
     await input.fill(text)
-    await panel.getByRole('button', { name: 'Отправить комментарий' }).first().dispatchEvent('click')
+    await info.getByRole('button', { name: 'Отправить комментарий' }).first().dispatchEvent('click')
 
-    await expect(panel.getByText(text)).toBeVisible({ timeout: 15_000 })
+    await expect(info.getByText(text)).toBeVisible({ timeout: 15_000 })
 
     // Удаляем за собой, чтобы не засорять базу
-    const commentRow = panel
+    const commentRow = info
       .getByText(text)
       .locator('xpath=ancestor::*[.//button[@aria-label="Удалить комментарий"]][1]')
     await commentRow.getByRole('button', { name: 'Удалить комментарий' }).first().dispatchEvent('click')
-    await expect(panel.getByText(text)).toHaveCount(0, { timeout: 15_000 })
+    await expect(info.getByText(text)).toHaveCount(0, { timeout: 15_000 })
   })
 
   test('A7: модалка жалобы валидирует причину', async ({ page }) => {
     await login(page)
     await openFeed(page)
 
-    const panel = page.getByTestId('side-panel')
-    const reportButton = panel.locator('button[aria-label="Пожаловаться"]').first()
+    const rail = page.getByTestId('action-rail')
+    const reportButton = rail.locator('button[aria-label="Пожаловаться"]').first()
     test.skip((await reportButton.count()) === 0, 'в ленте нет видео')
 
     await reportButton.dispatchEvent('click')

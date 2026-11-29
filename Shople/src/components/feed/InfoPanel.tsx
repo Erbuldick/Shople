@@ -131,7 +131,7 @@ export default function InfoPanel({
   )
 
   return (
-    <div className="flex flex-col gap-3 h-full overflow-y-auto">
+    <div data-testid="info-panel" className="flex flex-col gap-3 h-full w-full overflow-y-auto scrollbar-hide">
       {/* Автор */}
       {authorName && (
         <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40 p-4">

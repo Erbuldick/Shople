@@ -60,7 +60,8 @@ describe('VideoScroller — оконный рендер', () => {
     )
 
     expect(container.querySelector('[aria-label="Нравится"]')).toBeNull()
-    expect(container.querySelector('[data-testid="side-panel"]')).toBeNull()
+    expect(container.querySelector('[data-testid="action-rail"]')).toBeNull()
+    expect(container.querySelector('[data-testid="info-panel"]')).toBeNull()
   })
 
   it('скролл сообщает новый активный индекс', () => {
