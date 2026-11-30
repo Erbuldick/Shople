@@ -85,7 +85,7 @@ Shople/
 - Snap-scroll navigation
 - Auto-play on visible, pause when hidden
 - HLS video streaming from VdoHide
-- Product cards with "Buy" button
+- Product cards: photo, name, price, marketplace, "Buy" button
 - Social actions: likes, saves, share
 - erid advertisement marking
 - Clean screen mode (hide UI on tap)
@@ -94,7 +94,8 @@ Shople/
 - Dashboard with stats (views, clicks, conversion)
 - Video library with status badges
 - Drag-and-drop video upload
-- Product linking (WB/Ozon/Yandex/Kaspi)
+- Product linking (WB/Ozon/Yandex/Kaspi) with optional name, price and photo
+- Product editing and unlinking after publish
 - Progress tracking for uploads
 
 ### Author Profiles
@@ -181,7 +182,7 @@ comments              -- Комментарии
 
 - `docs/process/AI-DLC-SDD.md` — устав процесса (фазы, гейты, роли).
 - `docs/process/status.md` — текущее состояние и следующий шаг.
-- `docs/specs/` — спеки (0001 лента, 0002 загрузка, 0003 VdoHide, 0004 комментарии, 0005 тесты).
+- `docs/specs/` — спеки (0001 лента, 0002 загрузка, 0003 VdoHide, 0004 комментарии, 0005 тесты, 0021 лента-панель, 0022 товар).
 - `docs/decisions/` — ADR с принятыми решениями.
 
 - [x] Basic video feed
