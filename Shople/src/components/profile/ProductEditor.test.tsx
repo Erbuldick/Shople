@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import ProductEditor from './ProductEditor'
 
@@ -314,6 +314,75 @@ describe('ProductEditor', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Ozon уже 5 товаров/)
     // POST не ушёл: только первичный GET
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('стрелка «выше» меняет порядок и отправляет новый список', async () => {
+    const list = [
+      { ...products[0], id: 'p1', title: 'Первый', displayTitle: 'Первый', marketplace: 'ozon' as const },
+      { ...products[0], id: 'p2', title: 'Второй', displayTitle: 'Второй', marketplace: 'ozon' as const },
+    ]
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products: list }))
+      .mockResolvedValueOnce(jsonResponse({ order: ['p2', 'p1'] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+    await waitFor(() => expect(screen.getByLabelText('Выше: Второй')).toBeTruthy())
+
+    fireEvent.click(screen.getByLabelText('Выше: Второй'))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe('/api/videos/video-1/products/order')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({ order: ['p2', 'p1'] })
+
+    // Оптимистично: «Второй» уже первый в списке
+    const titles = Array.from(
+      document.querySelectorAll('input[id^="product-title-"]')
+    ).map((el) => (el as HTMLInputElement).value)
+    expect(titles[0]).toBe('Второй')
+  })
+
+  it('у первого товара группы стрелка «выше» недоступна', async () => {
+    const list = [
+      { ...products[0], id: 'p1', title: 'Первый', displayTitle: 'Первый', marketplace: 'ozon' as const },
+      { ...products[0], id: 'p2', title: 'Второй', displayTitle: 'Второй', marketplace: 'ozon' as const },
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ products: list })))
+
+    render(<ProductEditor videoId="video-1" />)
+    await waitFor(() => expect(screen.getByLabelText('Выше: Первый')).toBeTruthy())
+
+    expect(screen.getByLabelText('Выше: Первый')).toBeDisabled()
+    expect(screen.getByLabelText('Ниже: Второй')).toBeDisabled()
+    expect(screen.getByLabelText('Ниже: Первый')).toBeEnabled()
+  })
+
+  it('при ошибке перестановки порядок возвращается и показывается сообщение', async () => {
+    const list = [
+      { ...products[0], id: 'p1', title: 'Первый', displayTitle: 'Первый', marketplace: 'ozon' as const },
+      { ...products[0], id: 'p2', title: 'Второй', displayTitle: 'Второй', marketplace: 'ozon' as const },
+    ]
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products: list }))
+      .mockResolvedValueOnce(jsonResponse({ error: 'Не удалось изменить порядок' }, false, 500))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+    await waitFor(() => expect(screen.getByLabelText('Выше: Второй')).toBeTruthy())
+
+    fireEvent.click(screen.getByLabelText('Выше: Второй'))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(screen.getByRole('alert').textContent).toMatch(/Не удалось изменить порядок/)
+
+    const titles = Array.from(
+      document.querySelectorAll('input[id^="product-title-"]')
+    ).map((el) => (el as HTMLInputElement).value)
+    expect(titles[0]).toBe('Первый')
   })
 
   it('сбой загрузки показывает «Повторить», повтор перезапрашивает', async () => {

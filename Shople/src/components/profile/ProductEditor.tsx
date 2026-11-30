@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
 import { isAllowedAffiliateUrl, isAllowedProductUrl } from '@/lib/url-guard'
 import { detectMarketplace, marketplaceLabel, type Marketplace } from '@/lib/marketplace'
+import { canMove, moveProduct } from '@/lib/product-order'
 import { MAX_PRODUCTS_PER_MARKETPLACE } from '@/lib/constants'
 
 export interface EditorProduct {
@@ -74,6 +75,10 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
   })
   const [addError, setAddError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+
+  /** Перестановка: пока запрос в пути, стрелки неактивны. */
+  const [reordering, setReordering] = useState(false)
+  const [orderError, setOrderError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setStatus('loading')
@@ -199,6 +204,51 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
    * сервере), затем POST. Ответ содержит уже готовый для редактора товар,
    * поэтому список дополняется без повторной загрузки.
    */
+  /**
+   * Перестановка товара в общем порядке видео.
+   *
+   * Список меняется сразу (оптимистично), чтобы стрелка отвечала мгновенно;
+   * при ошибке возвращаем прежний порядок и показываем сообщение. Сервер
+   * принимает полный список id — набор обязан совпасть с текущими связями.
+   */
+  const handleMove = useCallback(
+    async (product: EditorProduct, direction: 'up' | 'down') => {
+      if (reordering) return
+
+      const current = products ?? []
+      const next = moveProduct(current, product.id, direction)
+      if (!next) return
+
+      const previous = current
+      setOrderError(null)
+      setProducts(next)
+      setReordering(true)
+
+      try {
+        const res = await fetch(`/api/videos/${videoId}/products/order`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order: next.map((item) => item.id) }),
+        })
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          setProducts(previous)
+          setOrderError(data.error || 'Не удалось изменить порядок')
+          return
+        }
+
+        onChanged?.()
+      } catch {
+        setProducts(previous)
+        setOrderError('Ошибка сети')
+      } finally {
+        setReordering(false)
+      }
+    },
+    [reordering, products, videoId, onChanged]
+  )
+
   const handleAdd = useCallback(async () => {
     if (adding) return
 
@@ -298,6 +348,12 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
 
       {status === 'loading' && <p className="text-sm text-white/40">Загрузка товаров…</p>}
 
+      {orderError && (
+        <p role="alert" className="text-xs text-red-400">
+          {orderError}
+        </p>
+      )}
+
       {status === 'error' && (
         <p className="text-sm text-red-400 bg-red-500/10 rounded-xl p-3">
           Не удалось загрузить товары
@@ -322,39 +378,63 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
                   {product.marketplaceLabel || 'Маркетплейс'}
                   {product.productId ? ` · ${product.productId}` : ''}
                 </p>
-                {row.confirmDelete ? (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-white/60">Убрать?</span>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(product)}
-                      disabled={row.saving}
-                      className="text-xs px-2 py-1 rounded-lg bg-red-500 text-white disabled:opacity-50"
-                    >
-                      Да
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => patchRow(product.id, { confirmDelete: false })}
-                      disabled={row.saving}
-                      className="text-xs px-2 py-1 rounded-lg bg-white/10 text-white/70"
-                    >
-                      Нет
-                    </button>
-                  </div>
-                ) : (
+
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {/* Порядок общий: облачка строятся по первому товару группы
+                      (0030), поэтому перестановка меняет и порядок облачков */}
                   <button
                     type="button"
-                    onClick={() => patchRow(product.id, { confirmDelete: true })}
-                    disabled={row.saving}
-                    className="text-xs text-white/40 hover:text-red-400 transition-colors disabled:opacity-40"
-                    aria-label={`Убрать товар ${
-                      product.marketplaceLabel || product.productId || ''
-                    }`.trim()}
+                    onClick={() => void handleMove(product, 'up')}
+                    disabled={row.saving || reordering || !canMove(products ?? [], product.id, 'up')}
+                    aria-label={`Выше: ${product.displayTitle}`}
+                    className="w-6 h-6 flex items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
                   >
-                    Убрать
+                    ↑
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => void handleMove(product, 'down')}
+                    disabled={row.saving || reordering || !canMove(products ?? [], product.id, 'down')}
+                    aria-label={`Ниже: ${product.displayTitle}`}
+                    className="w-6 h-6 flex items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
+                  >
+                    ↓
+                  </button>
+
+                  {row.confirmDelete ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-white/60">Убрать?</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(product)}
+                        disabled={row.saving}
+                        className="text-xs px-2 py-1 rounded-lg bg-red-500 text-white disabled:opacity-50"
+                      >
+                        Да
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => patchRow(product.id, { confirmDelete: false })}
+                        disabled={row.saving}
+                        className="text-xs px-2 py-1 rounded-lg bg-white/10 text-white/70"
+                      >
+                        Нет
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => patchRow(product.id, { confirmDelete: true })}
+                      disabled={row.saving}
+                      className="text-xs text-white/40 hover:text-red-400 transition-colors disabled:opacity-40"
+                      aria-label={`Убрать товар ${
+                        product.marketplaceLabel || product.productId || ''
+                      }`.trim()}
+                    >
+                      Убрать
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>
