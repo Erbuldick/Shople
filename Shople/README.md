@@ -4,6 +4,16 @@
 
 Video-first marketplace where each short vertical video (9:16) is linked to a marketplace product. Users watch videos → see product cards → click "Buy" → opens product in marketplace app (WB/Ozon/Yandex Market/Kaspi).
 
+## 🧭 С чего начать (для агента и для человека)
+
+| Что | Файл |
+|---|---|
+| Инструкция для агента, запреты, проверки | [`AGENTS.md`](AGENTS.md) |
+| Где мы сейчас | [`docs/process/status.md`](docs/process/status.md) |
+| План и приоритеты | [`docs/process/roadmap.md`](docs/process/roadmap.md) |
+| Правила работы, гейты, коммиты | [`docs/process/rules.md`](docs/process/rules.md) |
+| Индекс спек | [`docs/specs/README.md`](docs/specs/README.md) |
+
 ## 🚀 Quick Start
 
 ### Prerequisites
