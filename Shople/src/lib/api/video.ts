@@ -5,6 +5,8 @@ export interface PublicVideoProduct {
   id: string
   title: string
   price: string | null
+  /** Числовая цена — для структурированных данных (`offers.price`). */
+  priceValue: number | null
   imageUrl: string | null
   deeplink: string | null
   marketplace: string | null
@@ -96,6 +98,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
     id: p.id,
     title: p.title,
     price: p.priceLabel || null,
+    priceValue: p.priceValue,
     imageUrl: p.imageUrl,
     deeplink: p.deeplink,
     marketplace: p.marketplace,

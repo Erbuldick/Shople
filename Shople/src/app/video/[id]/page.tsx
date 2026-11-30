@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { fetchPublicVideo } from '@/lib/api/video'
+import { buildVideoJsonLd } from '@/lib/structured-data'
+import JsonLd from '@/components/seo/JsonLd'
 import PublicVideoPage from '@/components/video/PublicVideoPage'
 
 interface PageProps {
@@ -57,5 +59,26 @@ export default async function VideoPage({ params }: PageProps) {
     notFound()
   }
 
-  return <PublicVideoPage video={video} />
+  // Разметка для поиска и маркетплейсов: видео + товары одним @graph
+  const jsonLd = buildVideoJsonLd({
+    id: video.id,
+    title: video.title,
+    description: video.description,
+    hlsUrl: video.hlsUrl,
+    thumbnailUrl: video.thumbnailUrl,
+    createdAt: video.createdAt,
+    products: video.products.map((product) => ({
+      title: product.title,
+      imageUrl: product.imageUrl,
+      deeplink: product.deeplink,
+      priceValue: product.priceValue,
+    })),
+  })
+
+  return (
+    <>
+      <JsonLd data={jsonLd} />
+      <PublicVideoPage video={video} />
+    </>
+  )
 }

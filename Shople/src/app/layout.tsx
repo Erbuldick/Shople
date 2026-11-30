@@ -3,6 +3,7 @@ import { DM_Sans, Manrope } from "next/font/google";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import NavContainer from "@/components/navigation/NavContainer";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { SITE_URL } from "@/lib/site";
 import "@/styles/globals.css";
 
 const dmSans = DM_Sans({
@@ -20,12 +21,19 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ||
-      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://shople.onrender.com')
-  ),
+  // Один источник адреса: метаданные, sitemap и JSON-LD не расходятся
+  metadataBase: new URL(SITE_URL),
   title: "Shople - Video Marketplace",
   description: "Shoppable video marketplace with short vertical videos",
+  applicationName: "Shople",
+  openGraph: {
+    type: "website",
+    siteName: "Shople",
+    locale: "ru_RU",
+    title: "Shople - Video Marketplace",
+    description: "Короткие видео с товарами маркетплейсов: смотришь — покупаешь",
+  },
+  robots: { index: true, follow: true },
 };
 
 export default async function RootLayout({

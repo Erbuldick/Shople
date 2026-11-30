@@ -37,4 +37,30 @@ test.describe('Smoke: основные страницы', () => {
 
     await expect(page.locator('input[type="email"]')).toBeVisible()
   })
+
+  test('S6: robots.txt закрывает кабинет и ссылается на sitemap', async ({ request }) => {
+    const res = await request.get('/robots.txt')
+    expect(res.status()).toBe(200)
+
+    const body = await res.text()
+    expect(body).toContain('Sitemap:')
+    expect(body).toContain('/profile/')
+    expect(body).toContain('/api/')
+  })
+
+  test('S7: sitemap.xml содержит разделы и страницы видео', async ({ request }) => {
+    const res = await request.get('/sitemap.xml')
+    expect(res.status()).toBe(200)
+
+    const body = await res.text()
+    expect(body).toContain('<urlset')
+    expect(body).toContain('/trending')
+
+    // Черновики и отклонённые в карту не попадают — проверяем на публичной странице
+    const videoIds = Array.from(body.matchAll(/\/video\/([0-9a-f-]{36})/g)).map((m) => m[1])
+    for (const id of videoIds.slice(0, 3)) {
+      const page = await request.get(`/video/${id}`)
+      expect(page.status()).toBe(200)
+    }
+  })
 })
