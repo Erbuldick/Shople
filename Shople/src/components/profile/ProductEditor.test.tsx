@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import ProductEditor from './ProductEditor'
 
@@ -209,6 +209,8 @@ describe('ProductEditor', () => {
       .fn()
       .mockResolvedValueOnce(jsonResponse({ products: [products[0]] }))
       .mockResolvedValueOnce(jsonResponse({ product: created }, true, 201))
+      // После добавления редактор перечитывает список с сервера
+      .mockResolvedValueOnce(jsonResponse({ products: [products[0], created] }))
     vi.stubGlobal('fetch', fetchMock)
 
     render(<ProductEditor videoId="video-1" onChanged={onChanged} />)
@@ -325,6 +327,8 @@ describe('ProductEditor', () => {
       .fn()
       .mockResolvedValueOnce(jsonResponse({ products: list }))
       .mockResolvedValueOnce(jsonResponse({ order: ['p2', 'p1'] }))
+      // После перестановки редактор перечитывает список: сервер — источник правды
+      .mockResolvedValueOnce(jsonResponse({ products: [list[1], list[0]] }))
     vi.stubGlobal('fetch', fetchMock)
 
     render(<ProductEditor videoId="video-1" />)
@@ -332,13 +336,13 @@ describe('ProductEditor', () => {
 
     fireEvent.click(screen.getByLabelText('Выше: Второй'))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit]
     expect(url).toBe('/api/videos/video-1/products/order')
     expect(init.method).toBe('PUT')
     expect(JSON.parse(String(init.body))).toEqual({ order: ['p2', 'p1'] })
 
-    // Оптимистично: «Второй» уже первый в списке
+    // Порядок пришёл с сервера: «Второй» теперь первый
     const titles = Array.from(
       document.querySelectorAll('input[id^="product-title-"]')
     ).map((el) => (el as HTMLInputElement).value)

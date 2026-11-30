@@ -151,7 +151,10 @@ export default function VideoEditModal({
           </div>
 
           <div className="pt-2 border-t border-white/10">
-            <ProductEditor videoId={videoId} onChanged={onSaved} />
+            {/* Без onChanged: правка товаров не меняет карточку видео, а полный
+                router.refresh() перемонтировал редактор — нажатия стрелок и
+                сохранения терялись в момент перерисовки */}
+            <ProductEditor videoId={videoId} />
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
 import { isAllowedAffiliateUrl, isAllowedProductUrl } from '@/lib/url-guard'
 import { detectMarketplace, marketplaceLabel, type Marketplace } from '@/lib/marketplace'
@@ -52,11 +52,18 @@ function makeRow(product: EditorProduct): RowState {
 }
 
 /**
- * Редактор товаров видео: название, цена, фото и отвязка.
+ * Редактор товаров видео: название, цена, фото, партнёрская ссылка, порядок
+ * и отвязка.
  *
  * Данные живут в связке `video_products`, поэтому одна и та же карточка
  * каталога может выглядеть по-разному в разных видео, а правка одного
  * автора не меняет чужие ролики.
+ *
+ * Главный принцип: **после каждого успешного изменения список перечитывается
+ * с сервера**. Оптимистичные обновления здесь пробовались и оказались
+ * источником рассогласования: ответ на запрос, начатый до правки, успевал
+ * прийти позже и вернуть прежние значения — порядок и названия «отскакивали»
+ * на глазах. Лишний GET дешевле неверного экрана.
  */
 export default function ProductEditor({ videoId, onChanged }: ProductEditorProps) {
   const [products, setProducts] = useState<EditorProduct[] | null>(null)
@@ -80,10 +87,22 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
   const [reordering, setReordering] = useState(false)
   const [orderError, setOrderError] = useState<string | null>(null)
 
+  /**
+   * Номер последнего запроса списка.
+   *
+   * Без него медленный ответ на устаревший запрос затирал свежие данные:
+   * в dev эффект монтирования срабатывает дважды, и второй GET, пришедший
+   * уже после сохранения, возвращал строки к прежним значениям.
+   */
+  const loadSeq = useRef(0)
+
   const load = useCallback(async () => {
-    setStatus('loading')
+    const seq = ++loadSeq.current
+    const stale = () => seq !== loadSeq.current
+
     try {
       const res = await fetch(`/api/videos/${videoId}/products`)
+      if (stale()) return
       if (!res.ok) {
         if (res.status === 401 || res.status === 404) {
           setProducts([])
@@ -96,11 +115,23 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
       }
 
       const data = (await res.json()) as { products: EditorProduct[] }
+      if (stale()) return
       const list = data.products ?? []
       setProducts(list)
-      setRows(Object.fromEntries(list.map((product) => [product.id, makeRow(product)])))
+      setRows((prev) => {
+        // Сохраняем пометку «Сохранено» у только что сохранённой строки
+        const next: Record<string, RowState> = {}
+        for (const product of list) {
+          const previous = prev[product.id]
+          next[product.id] = previous?.saved
+            ? { ...makeRow(product), saved: true }
+            : makeRow(product)
+        }
+        return next
+      })
       setStatus('ready')
     } catch {
+      if (stale()) return
       setStatus('error')
     }
   }, [videoId])
@@ -157,13 +188,14 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
           return
         }
 
-        patchRow(product.id, { saving: false, saved: true, error: null })
+        await load()
+        patchRow(product.id, { saved: true, error: null })
         onChanged?.()
       } catch {
         patchRow(product.id, { saving: false, error: 'Ошибка сети' })
       }
     },
-    [rows, videoId, patchRow, onChanged]
+    [rows, videoId, patchRow, load, onChanged]
   )
 
   const handleDelete = useCallback(
@@ -185,31 +217,25 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
           return
         }
 
-        setProducts((prev) => (prev ? prev.filter((item) => item.id !== product.id) : prev))
         setRows((prev) => {
           const next = { ...prev }
           delete next[product.id]
           return next
         })
+        await load()
         onChanged?.()
       } catch {
         patchRow(product.id, { saving: false, error: 'Ошибка сети' })
       }
     },
-    [rows, videoId, patchRow, onChanged]
+    [rows, videoId, patchRow, load, onChanged]
   )
 
   /**
-   * Добавление товара: сначала проверки на клиенте (тот же allowlist, что на
-   * сервере), затем POST. Ответ содержит уже готовый для редактора товар,
-   * поэтому список дополняется без повторной загрузки.
-   */
-  /**
    * Перестановка товара в общем порядке видео.
    *
-   * Список меняется сразу (оптимистично), чтобы стрелка отвечала мгновенно;
-   * при ошибке возвращаем прежний порядок и показываем сообщение. Сервер
-   * принимает полный список id — набор обязан совпасть с текущими связями.
+   * Сначала запрос, затем перечитывание списка: так на экране всегда ровно то,
+   * что лежит в базе, и порядок не «отскакивает» из-за запоздавших ответов.
    */
   const handleMove = useCallback(
     async (product: EditorProduct, direction: 'up' | 'down') => {
@@ -219,9 +245,7 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
       const next = moveProduct(current, product.id, direction)
       if (!next) return
 
-      const previous = current
       setOrderError(null)
-      setProducts(next)
       setReordering(true)
 
       try {
@@ -233,22 +257,25 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
 
         if (!res.ok) {
           const data = await res.json().catch(() => ({}))
-          setProducts(previous)
           setOrderError(data.error || 'Не удалось изменить порядок')
           return
         }
 
+        await load()
         onChanged?.()
       } catch {
-        setProducts(previous)
         setOrderError('Ошибка сети')
       } finally {
         setReordering(false)
       }
     },
-    [reordering, products, videoId, onChanged]
+    [reordering, products, videoId, load, onChanged]
   )
 
+  /**
+   * Добавление товара: проверки на клиенте (тот же allowlist, что на сервере),
+   * затем POST и перечитывание списка.
+   */
   const handleAdd = useCallback(async () => {
     if (adding) return
 
@@ -303,15 +330,7 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
         return
       }
 
-      if (data.product) {
-        const created = data.product as EditorProduct
-        setProducts((prev) => [...(prev ?? []), created])
-        setRows((prev) => ({ ...prev, [created.id]: makeRow(created) }))
-      } else {
-        // Ответ без товара — перечитываем список, чтобы не показывать устаревшее
-        await load()
-      }
-
+      await load()
       setAddForm({ url: '', title: '', price: '', imageUrl: '', affiliateUrl: '' })
       setAddOpen(false)
       setAddMoreOpen(false)
@@ -328,7 +347,7 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-white/70">
           Товары
-          {status === 'ready' && products && products.length > 0 && (
+          {products && products.length > 0 && (
             <span className="ml-1.5 text-xs font-normal text-white/35">
               {/* Лимит считается по маркетплейсу, поэтому общий счётчик — без знаменателя */}
               {products.length} · до {MAX_PRODUCTS_PER_MARKETPLACE} на маркетплейс
@@ -346,7 +365,11 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
         )}
       </div>
 
-      {status === 'loading' && <p className="text-sm text-white/40">Загрузка товаров…</p>}
+      {status === 'error' && (
+        <p className="text-sm text-red-400 bg-red-500/10 rounded-xl p-3">
+          Не удалось загрузить товары
+        </p>
+      )}
 
       {orderError && (
         <p role="alert" className="text-xs text-red-400">
@@ -354,327 +377,319 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
         </p>
       )}
 
-      {status === 'error' && (
-        <p className="text-sm text-red-400 bg-red-500/10 rounded-xl p-3">
-          Не удалось загрузить товары
-        </p>
+      {!products && status !== 'error' && (
+        <p className="text-sm text-white/40">Загрузка товаров…</p>
       )}
 
-      {status === 'ready' && products?.length === 0 && !addOpen && (
-        <p className="text-sm text-white/40">
-          К видео не привязан ни один товар.
-        </p>
+      {products?.length === 0 && !addOpen && (
+        <p className="text-sm text-white/40">К видео не привязан ни один товар.</p>
       )}
 
-      {status === 'ready' &&
-        products?.map((product) => {
-          const row = rows[product.id]
-          if (!row) return null
+      {products?.map((product) => {
+        const row = rows[product.id]
+        if (!row) return null
 
-          return (
-            <div key={product.id} className="rounded-2xl bg-white/[0.03] p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-white/45 truncate">
-                  {product.marketplaceLabel || 'Маркетплейс'}
-                  {product.productId ? ` · ${product.productId}` : ''}
-                </p>
+        return (
+          <div key={product.id} className="rounded-2xl bg-white/[0.03] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-white/45 truncate">
+                {product.marketplaceLabel || 'Маркетплейс'}
+                {product.productId ? ` · ${product.productId}` : ''}
+              </p>
 
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {/* Порядок общий: облачка строятся по первому товару группы
-                      (0030), поэтому перестановка меняет и порядок облачков */}
-                  <button
-                    type="button"
-                    onClick={() => void handleMove(product, 'up')}
-                    disabled={row.saving || reordering || !canMove(products ?? [], product.id, 'up')}
-                    aria-label={`Выше: ${product.displayTitle}`}
-                    className="w-6 h-6 flex items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleMove(product, 'down')}
-                    disabled={row.saving || reordering || !canMove(products ?? [], product.id, 'down')}
-                    aria-label={`Ниже: ${product.displayTitle}`}
-                    className="w-6 h-6 flex items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
-                  >
-                    ↓
-                  </button>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {/* Порядок общий: облачка строятся по первому товару группы
+                    (0030), поэтому перестановка меняет и порядок облачков */}
+                <button
+                  type="button"
+                  onClick={() => void handleMove(product, 'up')}
+                  disabled={row.saving || reordering || !canMove(products ?? [], product.id, 'up')}
+                  aria-label={`Выше: ${product.displayTitle}`}
+                  className="w-6 h-6 flex items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleMove(product, 'down')}
+                  disabled={row.saving || reordering || !canMove(products ?? [], product.id, 'down')}
+                  aria-label={`Ниже: ${product.displayTitle}`}
+                  className="w-6 h-6 flex items-center justify-center rounded-lg text-white/40 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-25 disabled:hover:bg-transparent"
+                >
+                  ↓
+                </button>
 
-                  {row.confirmDelete ? (
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs text-white/60">Убрать?</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(product)}
-                        disabled={row.saving}
-                        className="text-xs px-2 py-1 rounded-lg bg-red-500 text-white disabled:opacity-50"
-                      >
-                        Да
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => patchRow(product.id, { confirmDelete: false })}
-                        disabled={row.saving}
-                        className="text-xs px-2 py-1 rounded-lg bg-white/10 text-white/70"
-                      >
-                        Нет
-                      </button>
-                    </div>
-                  ) : (
+                {row.confirmDelete ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-white/60">Убрать?</span>
                     <button
                       type="button"
-                      onClick={() => patchRow(product.id, { confirmDelete: true })}
+                      onClick={() => void handleDelete(product)}
                       disabled={row.saving}
-                      className="text-xs text-white/40 hover:text-red-400 transition-colors disabled:opacity-40"
-                      aria-label={`Убрать товар ${
-                        product.marketplaceLabel || product.productId || ''
-                      }`.trim()}
+                      className="text-xs px-2 py-1 rounded-lg bg-red-500 text-white disabled:opacity-50"
                     >
-                      Убрать
+                      Да
                     </button>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor={`product-title-${product.id}`} className="block text-xs text-white/40 mb-1">
-                  Название
-                </label>
-                <input
-                  id={`product-title-${product.id}`}
-                  value={row.title}
-                  onChange={(e) =>
-                    patchRow(product.id, { title: e.target.value, saved: false, error: null })
-                  }
-                  maxLength={MAX_PRODUCT_TITLE_LENGTH}
-                  placeholder={product.displayTitle}
-                  disabled={row.saving}
-                  className="fade-input w-full"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label htmlFor={`product-price-${product.id}`} className="block text-xs text-white/40 mb-1">
-                    Цена
-                  </label>
-                  <input
-                    id={`product-price-${product.id}`}
-                    inputMode="decimal"
-                    value={row.price}
-                    onChange={(e) =>
-                      patchRow(product.id, { price: e.target.value, saved: false, error: null })
-                    }
-                    placeholder="2 990"
+                    <button
+                      type="button"
+                      onClick={() => patchRow(product.id, { confirmDelete: false })}
+                      disabled={row.saving}
+                      className="text-xs px-2 py-1 rounded-lg bg-white/10 text-white/70"
+                    >
+                      Нет
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => patchRow(product.id, { confirmDelete: true })}
                     disabled={row.saving}
-                    className="fade-input w-full"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`product-image-${product.id}`} className="block text-xs text-white/40 mb-1">
-                    Фото (https)
-                  </label>
-                  <input
-                    id={`product-image-${product.id}`}
-                    type="url"
-                    value={row.imageUrl}
-                    onChange={(e) =>
-                      patchRow(product.id, { imageUrl: e.target.value, saved: false, error: null })
-                    }
-                    placeholder="https://…"
-                    disabled={row.saving}
-                    className="fade-input w-full"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`product-affiliate-${product.id}`}
-                  className="block text-xs text-white/40 mb-1"
-                >
-                  Партнёрская ссылка (Mobzio)
-                </label>
-                <input
-                  id={`product-affiliate-${product.id}`}
-                  type="url"
-                  value={row.affiliateUrl}
-                  onChange={(e) =>
-                    patchRow(product.id, { affiliateUrl: e.target.value, saved: false, error: null })
-                  }
-                  placeholder="https://brand.mobz.site/…"
-                  disabled={row.saving}
-                  className="fade-input w-full"
-                />
-                <p className="mt-1 text-[11px] text-white/25">
-                  Ссылка из кабинета Mobzio. Если заполнена, «Купить» ведёт по ней,
-                  а исходная ссылка маркетплейса остаётся для аналитики.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleSave(product)}
-                  disabled={row.saving}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
-                >
-                  {row.saving ? 'Сохранение…' : 'Сохранить'}
-                </button>
-                {row.saved && (
-                  <span role="status" className="text-xs text-emerald-400">
-                    Сохранено
-                  </span>
-                )}
-                {row.error && (
-                  <span role="alert" className="text-xs text-red-400">
-                    {row.error}
-                  </span>
+                    className="text-xs text-white/40 hover:text-red-400 transition-colors disabled:opacity-40"
+                    aria-label={`Убрать товар ${
+                      product.marketplaceLabel || product.productId || ''
+                    }`.trim()}
+                  >
+                    Убрать
+                  </button>
                 )}
               </div>
             </div>
-          )
-        })}
 
-      {/* Добавление товара к уже загруженному видео */}
-      {status === 'ready' && (
-        <div className="pt-1">
-          {!addOpen && (
-            <button
-              type="button"
-              onClick={() => {
-                setAddOpen(true)
-                setAddError(null)
-              }}
-              className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/85 font-medium hover:bg-white/20 transition-colors"
-            >
-              + Добавить товар
-            </button>
-          )}
+            <div>
+              <label htmlFor={`product-title-${product.id}`} className="block text-xs text-white/40 mb-1">
+                Название
+              </label>
+              <input
+                id={`product-title-${product.id}`}
+                value={row.title}
+                onChange={(e) =>
+                  patchRow(product.id, { title: e.target.value, saved: false, error: null })
+                }
+                placeholder={product.displayTitle}
+                maxLength={MAX_PRODUCT_TITLE_LENGTH}
+                disabled={row.saving}
+                className="fade-input w-full"
+              />
+            </div>
 
-          {addOpen && (
-            <div
-              data-testid="add-product-form"
-              className="rounded-2xl bg-white/[0.03] border border-white/10 p-3 space-y-2"
-            >
-              <p className="text-xs font-medium text-white/60">Новый товар</p>
-
+            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label htmlFor="add-product-url" className="block text-xs text-white/40 mb-1">
-                  Ссылка на товар
+                <label htmlFor={`product-price-${product.id}`} className="block text-xs text-white/40 mb-1">
+                  Цена
                 </label>
                 <input
-                  id="add-product-url"
-                  type="url"
-                  value={addForm.url}
-                  onChange={(e) => {
-                    setAddForm((prev) => ({ ...prev, url: e.target.value }))
-                    if (addError) setAddError(null)
-                  }}
-                  placeholder="https://www.ozon.ru/product/…"
-                  disabled={adding}
+                  id={`product-price-${product.id}`}
+                  type="text"
+                  inputMode="decimal"
+                  value={row.price}
+                  onChange={(e) =>
+                    patchRow(product.id, { price: e.target.value, saved: false, error: null })
+                  }
+                  placeholder="2 990"
+                  disabled={row.saving}
                   className="fade-input w-full"
                 />
-                {/* Маркетплейс не выбирается руками: он определяется по домену
-                    ссылки, иначе ключ каталога (marketplace, product_id) разойдётся
-                    с фактическим адресом товара */}
-                {addForm.url.trim() && isAllowedProductUrl(addForm.url.trim()) && (
-                  <p className="mt-1 text-[11px] text-white/35">
-                    {marketplaceLabel(detectMarketplace(addForm.url.trim()))} — определён по ссылке
-                  </p>
-                )}
               </div>
+              <div>
+                <label htmlFor={`product-image-${product.id}`} className="block text-xs text-white/40 mb-1">
+                  Фото (https)
+                </label>
+                <input
+                  id={`product-image-${product.id}`}
+                  type="url"
+                  value={row.imageUrl}
+                  onChange={(e) =>
+                    patchRow(product.id, { imageUrl: e.target.value, saved: false, error: null })
+                  }
+                  placeholder="https://…"
+                  disabled={row.saving}
+                  className="fade-input w-full"
+                />
+              </div>
+            </div>
 
+            <div>
+              <label
+                htmlFor={`product-affiliate-${product.id}`}
+                className="block text-xs text-white/40 mb-1"
+              >
+                Партнёрская ссылка (Mobzio)
+              </label>
+              <input
+                id={`product-affiliate-${product.id}`}
+                type="url"
+                value={row.affiliateUrl}
+                onChange={(e) =>
+                  patchRow(product.id, { affiliateUrl: e.target.value, saved: false, error: null })
+                }
+                placeholder="https://brand.mobz.site/…"
+                disabled={row.saving}
+                className="fade-input w-full"
+              />
+              <p className="mt-1 text-[11px] text-white/25">
+                Ссылка из кабинета Mobzio. Если заполнена, «Купить» ведёт по ней,
+                а исходная ссылка маркетплейса остаётся для аналитики.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setAddMoreOpen((open) => !open)}
-                disabled={adding}
-                aria-expanded={addMoreOpen}
-                className="text-xs text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
+                onClick={() => void handleSave(product)}
+                disabled={row.saving}
+                className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
               >
-                {addMoreOpen ? 'Скрыть название и цену' : 'Добавить название и цену'}
+                {row.saving ? 'Сохранение…' : 'Сохранить'}
               </button>
-
-              {addMoreOpen && (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={addForm.title}
-                      onChange={(e) => setAddForm((prev) => ({ ...prev, title: e.target.value }))}
-                      placeholder="Название товара"
-                      maxLength={MAX_PRODUCT_TITLE_LENGTH}
-                      disabled={adding}
-                      className="fade-input w-full"
-                      aria-label="Название нового товара"
-                    />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={addForm.price}
-                      onChange={(e) => setAddForm((prev) => ({ ...prev, price: e.target.value }))}
-                      placeholder="Цена, например 2 990"
-                      disabled={adding}
-                      className="fade-input w-full"
-                      aria-label="Цена нового товара"
-                    />
-                  </div>
-                  <input
-                    type="url"
-                    value={addForm.imageUrl}
-                    onChange={(e) => setAddForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
-                    placeholder="Ссылка на фото (https://…)"
-                    disabled={adding}
-                    className="fade-input w-full"
-                    aria-label="Фото нового товара"
-                  />
-                  <input
-                    type="url"
-                    value={addForm.affiliateUrl}
-                    onChange={(e) =>
-                      setAddForm((prev) => ({ ...prev, affiliateUrl: e.target.value }))
-                    }
-                    placeholder="Партнёрская ссылка (https://brand.mobz.site/…)"
-                    disabled={adding}
-                    className="fade-input w-full"
-                    aria-label="Партнёрская ссылка нового товара"
-                  />
-                </div>
+              {row.saved && (
+                <span role="status" className="text-xs text-emerald-400">
+                  Сохранено
+                </span>
               )}
+              {row.error && (
+                <span role="alert" className="text-xs text-red-400">
+                  {row.error}
+                </span>
+              )}
+            </div>
+          </div>
+        )
+      })}
 
-              {addError && (
-                <p role="alert" className="text-xs text-red-400">
-                  {addError}
+      {/* Добавление товара к уже загруженному видео */}
+      <div className="pt-1">
+        {!addOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              setAddOpen(true)
+              setAddError(null)
+            }}
+            className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/85 font-medium hover:bg-white/20 transition-colors"
+          >
+            + Добавить товар
+          </button>
+        )}
+
+        {addOpen && (
+          <div
+            data-testid="add-product-form"
+            className="rounded-2xl bg-white/[0.03] border border-white/10 p-3 space-y-2"
+          >
+            <p className="text-xs font-medium text-white/60">Новый товар</p>
+
+            <div>
+              <label htmlFor="add-product-url" className="block text-xs text-white/40 mb-1">
+                Ссылка на товар
+              </label>
+              <input
+                id="add-product-url"
+                type="url"
+                value={addForm.url}
+                onChange={(e) => {
+                  setAddForm((prev) => ({ ...prev, url: e.target.value }))
+                  if (addError) setAddError(null)
+                }}
+                placeholder="https://www.ozon.ru/product/…"
+                disabled={adding}
+                className="fade-input w-full"
+              />
+              {/* Маркетплейс не выбирается руками: он определяется по домену
+                  ссылки, иначе ключ каталога (marketplace, product_id) разойдётся
+                  с фактическим адресом товара */}
+              {addForm.url.trim() && isAllowedProductUrl(addForm.url.trim()) && (
+                <p className="mt-1 text-[11px] text-white/35">
+                  {marketplaceLabel(detectMarketplace(addForm.url.trim()))} — определён по ссылке
                 </p>
               )}
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleAdd()}
-                  disabled={adding || !addForm.url.trim()}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
-                >
-                  {adding ? 'Добавляем…' : 'Добавить'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddOpen(false)
-                    setAddMoreOpen(false)
-                    setAddError(null)
-                  }}
-                  disabled={adding}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/70 hover:bg-white/20 transition-colors disabled:opacity-50"
-                >
-                  Отмена
-                </button>
-              </div>
             </div>
-          )}
-        </div>
-      )}
+
+            <button
+              type="button"
+              onClick={() => setAddMoreOpen((open) => !open)}
+              disabled={adding}
+              aria-expanded={addMoreOpen}
+              className="text-xs text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
+            >
+              {addMoreOpen ? 'Скрыть название и цену' : 'Добавить название и цену'}
+            </button>
+
+            {addMoreOpen && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={addForm.title}
+                    onChange={(e) => setAddForm((prev) => ({ ...prev, title: e.target.value }))}
+                    placeholder="Название товара"
+                    maxLength={MAX_PRODUCT_TITLE_LENGTH}
+                    disabled={adding}
+                    className="fade-input w-full"
+                    aria-label="Название нового товара"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={addForm.price}
+                    onChange={(e) => setAddForm((prev) => ({ ...prev, price: e.target.value }))}
+                    placeholder="Цена, например 2 990"
+                    disabled={adding}
+                    className="fade-input w-full"
+                    aria-label="Цена нового товара"
+                  />
+                </div>
+                <input
+                  type="url"
+                  value={addForm.imageUrl}
+                  onChange={(e) => setAddForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+                  placeholder="Ссылка на фото (https://…)"
+                  disabled={adding}
+                  className="fade-input w-full"
+                  aria-label="Фото нового товара"
+                />
+                <input
+                  type="url"
+                  value={addForm.affiliateUrl}
+                  onChange={(e) => setAddForm((prev) => ({ ...prev, affiliateUrl: e.target.value }))}
+                  placeholder="Партнёрская ссылка (https://brand.mobz.site/…)"
+                  disabled={adding}
+                  className="fade-input w-full"
+                  aria-label="Партнёрская ссылка нового товара"
+                />
+              </div>
+            )}
+
+            {addError && (
+              <p role="alert" className="text-xs text-red-400">
+                {addError}
+              </p>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleAdd()}
+                disabled={adding || !addForm.url.trim()}
+                className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
+              >
+                {adding ? 'Добавляем…' : 'Добавить'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddOpen(false)
+                  setAddMoreOpen(false)
+                  setAddError(null)
+                }}
+                disabled={adding}
+                className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/70 hover:bg-white/20 transition-colors disabled:opacity-50"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

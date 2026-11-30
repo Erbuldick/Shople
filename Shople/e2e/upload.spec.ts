@@ -43,15 +43,13 @@ test.describe('Загрузка видео', () => {
 
     // Черновик появился в «Моих видео»
     await page.goto('/profile/videos')
-    const card = page.getByRole('heading', { name: description })
+    const card = page
+      .getByRole('heading', { name: description })
+      .locator('xpath=ancestor::div[.//button[normalize-space()="Удалить"]][1]')
     await expect(card).toBeVisible({ timeout: 20_000 })
 
     // Удаляем за собой: файл должен уйти из Storage вместе с записью
-    await page
-      .locator('div', { has: card })
-      .first()
-      .getByRole('button', { name: 'Удалить' })
-      .click()
+    await card.getByRole('button', { name: 'Удалить' }).first().click()
     await page.getByRole('button', { name: 'Да' }).click()
 
     await expect(page.getByRole('heading', { name: description })).toHaveCount(0, {
