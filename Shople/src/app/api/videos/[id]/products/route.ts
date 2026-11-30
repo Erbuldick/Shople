@@ -6,9 +6,9 @@ import { requireOwnVideo } from '@/lib/api/video-owner'
 import { ensureProduct, nextProductPosition } from '@/lib/api/products'
 import { mapVideoProducts, type NormalizedProduct } from '@/lib/video-mapping'
 import { parseProductOverride } from '@/lib/product-input'
-import { detectMarketplace, extractProductId, isPlausibleProductId } from '@/lib/marketplace'
+import { detectMarketplace, extractProductId, isPlausibleProductId, MARKETPLACE_LABELS } from '@/lib/marketplace'
 import { isAllowedAffiliateUrl, isAllowedProductUrl } from '@/lib/url-guard'
-import { MAX_PRODUCTS_PER_VIDEO } from '@/lib/constants'
+import { MAX_PRODUCTS_PER_MARKETPLACE } from '@/lib/constants'
 import { FEED_CACHE_TAG } from '@/lib/api/videos'
 
 export const runtime = 'nodejs'
@@ -162,9 +162,17 @@ export async function POST(
     return NextResponse.json({ error: publicError('internal') }, { status: 500 })
   }
 
-  if (links.rows.length >= MAX_PRODUCTS_PER_VIDEO) {
+  // Лимит — на маркетплейс, а не на видео: 5 товаров Ozon и 5 WB допустимы
+  const sameMarketplace = links.rows.filter((row) => {
+    const product = Array.isArray(row.products) ? row.products[0] : row.products
+    return product?.marketplace === marketplace
+  }).length
+
+  if (sameMarketplace >= MAX_PRODUCTS_PER_MARKETPLACE) {
     return NextResponse.json(
-      { error: `К видео можно привязать не больше ${MAX_PRODUCTS_PER_VIDEO} товаров` },
+      {
+        error: `У ${MARKETPLACE_LABELS[marketplace]} уже ${MAX_PRODUCTS_PER_MARKETPLACE} товаров — больше нельзя`,
+      },
       { status: 409 }
     )
   }

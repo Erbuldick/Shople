@@ -8,7 +8,7 @@ import {
   isPlausibleProductId,
   type Marketplace,
 } from '@/lib/marketplace'
-import { ensureProduct } from '@/lib/api/products'
+import { ensureProduct, limitProductsPerMarketplace } from '@/lib/api/products'
 import { isKnownCategory } from '@/lib/categories'
 import { isAllowedProductUrl } from '@/lib/url-guard'
 import { logAndSanitize, publicError } from '@/lib/sanitize-error'
@@ -19,7 +19,6 @@ import {
   type ProductOverrideInput,
 } from '@/lib/product-input'
 import {
-  MAX_PRODUCTS_PER_VIDEO,
   MAX_VIDEO_SIZE_BYTES,
   MAX_VIDEO_SIZE_MB,
 } from '@/lib/constants'
@@ -231,7 +230,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const productLinks = Array.from(uniqueLinks.values()).slice(0, MAX_PRODUCTS_PER_VIDEO)
+    const productLinks = limitProductsPerMarketplace(Array.from(uniqueLinks.values()))
 
     let productsLinked = 0
     let productsUpdated = 0

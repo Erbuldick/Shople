@@ -252,19 +252,68 @@ describe('ProductEditor', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('при лимите товаров кнопка добавления недоступна', async () => {
+  it('пять товаров маркетплейса не мешают открыть форму и добавить другой', async () => {
     const many = Array.from({ length: 5 }, (_, index) => ({
       ...products[0],
       id: `p${index}`,
       productId: `${index}`,
+      marketplace: 'ozon' as const,
     }))
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ products: many })))
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products: many }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            product: {
+              ...many[0],
+              id: 'p9',
+              productId: '999',
+              marketplace: 'wb',
+              marketplaceLabel: 'Wildberries',
+            },
+          },
+          true,
+          201
+        )
+      )
+    vi.stubGlobal('fetch', fetchMock)
 
     render(<ProductEditor videoId="video-1" />)
-    await screen.findByText('5 из 5')
+    await screen.findByText(/до 5 на маркетплейс/)
 
-    expect(screen.getByRole('button', { name: '+ Добавить товар' })).toBeDisabled()
-    expect(screen.getByText(/Достигнут лимит/i)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '+ Добавить товар' }))
+    fireEvent.change(await screen.findByLabelText('Ссылка на товар'), {
+      target: { value: 'https://www.wildberries.ru/catalog/999/detail.aspx' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  })
+
+  it('шестой товар того же маркетплейса отклоняется на клиенте', async () => {
+    const many = Array.from({ length: 5 }, (_, index) => ({
+      ...products[0],
+      id: `p${index}`,
+      productId: `${index}`,
+      marketplace: 'ozon' as const,
+    }))
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ products: many }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+    await screen.findByText(/до 5 на маркетплейс/)
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Добавить товар' }))
+    fireEvent.change(await screen.findByLabelText('Ссылка на товар'), {
+      target: { value: 'https://www.ozon.ru/product/shestoy-777/' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(screen.getByRole('alert').textContent).toMatch(/Ozon уже 5 товаров/)
+    // POST не ушёл: только первичный GET
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('сбой загрузки показывает «Повторить», повтор перезапрашивает', async () => {

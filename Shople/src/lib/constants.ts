@@ -10,7 +10,15 @@ export const MAX_VIDEO_SIZE_MB = 100
 export const MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1024 * 1024
 
 /** Сколько товаров можно привязать к одному видео. */
-export const MAX_PRODUCTS_PER_VIDEO = 5
+/** Сколько товаров одного маркетплейса можно привязать к одному видео. */
+export const MAX_PRODUCTS_PER_MARKETPLACE = 5
+
+/**
+ * Абсолютный предел товаров у видео: по 5 на каждый маркетплейс
+ * (WB, Ozon, Яндекс Маркет, Kaspi) плюс 5 товаров без маркетплейса.
+ * Нужен как страховка от бесконечного списка, а не как бизнес-правило.
+ */
+export const MAX_PRODUCTS_PER_VIDEO = MAX_PRODUCTS_PER_MARKETPLACE * 5
 
 /** Минимальная длина жалобы. */
 export const MIN_REPORT_REASON_LENGTH = 10

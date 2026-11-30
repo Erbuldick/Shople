@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
 import { isAllowedAffiliateUrl, isAllowedProductUrl } from '@/lib/url-guard'
-import { detectMarketplace, marketplaceLabel } from '@/lib/marketplace'
-import { MAX_PRODUCTS_PER_VIDEO } from '@/lib/constants'
+import { detectMarketplace, marketplaceLabel, type Marketplace } from '@/lib/marketplace'
+import { MAX_PRODUCTS_PER_MARKETPLACE } from '@/lib/constants'
 
 export interface EditorProduct {
   id: string
@@ -12,6 +12,7 @@ export interface EditorProduct {
   price: number | null
   imageUrl: string | null
   displayTitle: string
+  marketplace: Marketplace | null
   marketplaceLabel: string
   productId: string | null
   /** Партнёрская короткая ссылка (Mobzio), пустая строка — не задана. */
@@ -73,8 +74,6 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
   })
   const [addError, setAddError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-
-  const limitReached = (products?.length ?? 0) >= MAX_PRODUCTS_PER_VIDEO
 
   const load = useCallback(async () => {
     setStatus('loading')
@@ -208,6 +207,20 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
       setAddError('Ссылка должна вести на товар Wildberries, Ozon, Яндекс Маркета или Kaspi')
       return
     }
+
+    // Лимит считается по маркетплейсу введённой ссылки, а не по видео целиком
+    const marketplace = detectMarketplace(url)
+    const sameMarketplace = (products ?? []).filter(
+      (item) => item.marketplace === marketplace
+    ).length
+
+    if (sameMarketplace >= MAX_PRODUCTS_PER_MARKETPLACE) {
+      setAddError(
+        `У ${marketplaceLabel(marketplace)} уже ${MAX_PRODUCTS_PER_MARKETPLACE} товаров — больше нельзя`
+      )
+      return
+    }
+
     if (addForm.imageUrl.trim() && !isAllowedImageUrl(addForm.imageUrl.trim())) {
       setAddError('Ссылка на фото должна начинаться с https://')
       return
@@ -258,7 +271,7 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
     } finally {
       setAdding(false)
     }
-  }, [adding, addForm, videoId, load, onChanged])
+  }, [adding, addForm, videoId, load, onChanged, products])
 
   return (
     <div className="space-y-3">
@@ -267,7 +280,8 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
           Товары
           {status === 'ready' && products && products.length > 0 && (
             <span className="ml-1.5 text-xs font-normal text-white/35">
-              {products.length} из {MAX_PRODUCTS_PER_VIDEO}
+              {/* Лимит считается по маркетплейсу, поэтому общий счётчик — без знаменателя */}
+              {products.length} · до {MAX_PRODUCTS_PER_MARKETPLACE} на маркетплейс
             </span>
           )}
         </h3>
@@ -453,18 +467,10 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
                 setAddOpen(true)
                 setAddError(null)
               }}
-              disabled={limitReached}
-              className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/85 font-medium hover:bg-white/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title={limitReached ? `Максимум ${MAX_PRODUCTS_PER_VIDEO} товаров` : 'Добавить товар'}
+              className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/85 font-medium hover:bg-white/20 transition-colors"
             >
               + Добавить товар
             </button>
-          )}
-
-          {!addOpen && limitReached && (
-            <p className="mt-1.5 text-[11px] text-white/30">
-              Достигнут лимит: {MAX_PRODUCTS_PER_VIDEO} товаров на видео.
-            </p>
           )}
 
           {addOpen && (

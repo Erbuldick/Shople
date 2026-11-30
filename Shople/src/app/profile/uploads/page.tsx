@@ -7,7 +7,7 @@ import { detectMarketplace, marketplaceLabel } from '@/lib/marketplace'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
 import { isAllowedProductUrl } from '@/lib/url-guard'
 import { capturePoster } from '@/lib/poster'
-import { MAX_PRODUCTS_PER_VIDEO, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
+import { MAX_PRODUCTS_PER_MARKETPLACE, MAX_PRODUCTS_PER_VIDEO, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
 interface UploadResponse {
   success?: boolean
@@ -48,6 +48,11 @@ function emptyProduct(open = false): ProductDraft {
 
 // Лимиты — из общего модуля: раньше интерфейс обещал 500 МБ, а сервер резал на 100 МБ
 const MAX_SIZE = MAX_VIDEO_SIZE_BYTES
+/**
+ * Сколько полей показываем в форме загрузки. Лимит — 5 товаров на маркетплейс,
+ * а маркетплейсов бывает несколько, поэтому форма даёт до 25 строк, а сервер
+ * режет по правилу «5 на маркетплейс».
+ */
 const MAX_PRODUCTS = MAX_PRODUCTS_PER_VIDEO
 
 export default function UploadPage() {
@@ -475,7 +480,10 @@ export default function UploadPage() {
           {/* Ссылки на товары (до 5) + необязательные данные для карточки */}
           <div>
             <label className="block text-sm font-medium text-white/50 mb-2">
-              Товары в видео <span className="text-white/30">(до {MAX_PRODUCTS})</span>
+              Товары в видео{' '}
+              <span className="text-white/30">
+                (до {MAX_PRODUCTS_PER_MARKETPLACE} на маркетплейс)
+              </span>
             </label>
 
             <div className="space-y-3">

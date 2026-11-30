@@ -204,14 +204,38 @@ describe('POST /api/videos/[id]/products', () => {
     expect(state.lastInsert?.display_deeplink).toBeNull()
   })
 
-  it('лимит товаров → 409', async () => {
-    state.existingLinks = [0, 1, 2, 3, 4].map((i) => linkAt(i, 'wb', `${i}`))
+  it('пять товаров этого маркетплейса → 409', async () => {
+    state.existingLinks = [0, 1, 2, 3, 4].map((i) => linkAt(i, 'ozon', `${100 + i}`))
 
     const res = await POST(req({ productUrl: OZON_URL }), { params })
     const json = await res.json()
 
     expect(res.status).toBe(409)
-    expect(json.error).toMatch(/не больше 5/i)
+    expect(json.error).toMatch(/Ozon.*5 товаров/i)
+    expect(state.lastInsert).toBeNull()
+  })
+
+  it('пять товаров другого маркетплейса не мешают добавить Ozon', async () => {
+    state.existingLinks = [0, 1, 2, 3, 4].map((i) => linkAt(i, 'wb', `${100 + i}`))
+
+    const res = await POST(req({ productUrl: OZON_URL }), { params })
+
+    expect(res.status).toBe(201)
+    expect(state.lastInsert?.product_id).toBe('catalog-new')
+  })
+
+  it('пять Ozon и пять WB вместе допустимы', async () => {
+    state.existingLinks = [
+      ...[0, 1, 2, 3, 4].map((i) => linkAt(i, 'ozon', `${100 + i}`)),
+      ...[5, 6, 7, 8, 9].map((i) => linkAt(i, 'wb', `${200 + i}`)),
+    ]
+
+    const res = await POST(
+      req({ productUrl: 'https://www.ozon.ru/product/another-999/' }),
+      { params }
+    )
+
+    expect(res.status).toBe(409) // шесть Ozon — нельзя
     expect(state.lastInsert).toBeNull()
   })
 

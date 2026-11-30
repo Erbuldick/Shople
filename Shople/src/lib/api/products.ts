@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { MARKETPLACE_LABELS, type Marketplace } from '@/lib/marketplace'
-import { MAX_PRODUCTS_PER_VIDEO } from '@/lib/constants'
+import { MAX_PRODUCTS_PER_MARKETPLACE } from '@/lib/constants'
 
 /**
  * Работа с каталогом товаров, общая для загрузки и редактирования.
@@ -64,9 +64,12 @@ export async function ensureProduct(
   return created?.id ?? null
 }
 
-/** Сколько ещё товаров можно привязать к видео. */
-export function remainingProductSlots(linked: number): number {
-  return Math.max(0, MAX_PRODUCTS_PER_VIDEO - linked)
+/** Сколько ещё товаров этого маркетплейса можно привязать к видео. */
+export function remainingProductSlots(
+  linkedInGroup: number,
+  limit: number = MAX_PRODUCTS_PER_MARKETPLACE
+): number {
+  return Math.max(0, limit - linkedInGroup)
 }
 
 /** Следующая позиция в списке товаров видео (после самого большого `position`). */
@@ -77,4 +80,29 @@ export function nextProductPosition(links: Array<{ position?: number | null }>):
   }, -1)
 
   return max + 1
+}
+
+/**
+ * Обрезает список товаров по лимиту на маркетплейс, сохраняя порядок.
+ *
+ * Лимит не на видео целиком, а на каждый маркетплейс: 5 товаров Ozon и
+ * 5 товаров WB — это допустимо. Порядок входа сохраняется, «лишние» просто
+ * отбрасываются (используется при загрузке, где ссылок может быть много).
+ */
+export function limitProductsPerMarketplace<T extends { marketplace: Marketplace }>(
+  items: T[],
+  limit: number = MAX_PRODUCTS_PER_MARKETPLACE
+): T[] {
+  const counters = new Map<Marketplace, number>()
+  const result: T[] = []
+
+  for (const item of items) {
+    const used = counters.get(item.marketplace) ?? 0
+    if (used >= limit) continue
+
+    counters.set(item.marketplace, used + 1)
+    result.push(item)
+  }
+
+  return result
 }
