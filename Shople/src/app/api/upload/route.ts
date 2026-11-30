@@ -6,9 +6,9 @@ import {
   detectMarketplace,
   extractProductId,
   isPlausibleProductId,
-  MARKETPLACE_LABELS,
   type Marketplace,
 } from '@/lib/marketplace'
+import { ensureProduct } from '@/lib/api/products'
 import { isKnownCategory } from '@/lib/categories'
 import { isAllowedProductUrl } from '@/lib/url-guard'
 import { logAndSanitize, publicError } from '@/lib/sanitize-error'
@@ -337,55 +337,6 @@ function parseProductMeta(raw: FormDataEntryValue | null): Map<number, ProductOv
   }
 
   return result
-}
-
-/** Товар переиспользуется по (marketplace, product_id). Гонка → повторное чтение. */
-async function ensureProduct(
-  supabase: SupabaseClient,
-  input: { marketplace: Marketplace; productId: string; deeplink: string }
-): Promise<string | null> {
-  const { marketplace, productId, deeplink } = input
-
-  const findExisting = async (): Promise<string | null> => {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id')
-      .eq('marketplace', marketplace)
-      .eq('product_id', productId)
-      .limit(1)
-      .maybeSingle()
-
-    if (error) {
-      console.error('Product lookup error:', error.message)
-      return null
-    }
-    return data?.id ?? null
-  }
-
-  const existingId = await findExisting()
-  if (existingId) return existingId
-
-  const { data: created, error } = await supabase
-    .from('products')
-    .insert({
-      marketplace,
-      product_id: productId,
-      // Название видео больше не подставляем: у товара своё имя
-      title: `${MARKETPLACE_LABELS[marketplace]} · ${productId}`,
-      deeplink,
-    })
-    .select('id')
-    .single()
-
-  if (error) {
-    // Параллельная загрузка успела создать тот же товар
-    if (error.code === '23505') return findExisting()
-
-    console.error('Product creation error:', error.message)
-    return null
-  }
-
-  return created?.id ?? null
 }
 
 /** Best-effort удаление файла из Storage: не роняем ответ из-за него. */

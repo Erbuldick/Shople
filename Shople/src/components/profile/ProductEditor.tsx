@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
-import { isAllowedAffiliateUrl } from '@/lib/url-guard'
+import { isAllowedAffiliateUrl, isAllowedProductUrl } from '@/lib/url-guard'
+import { MAX_PRODUCTS_PER_VIDEO } from '@/lib/constants'
 
 export interface EditorProduct {
   id: string
@@ -33,6 +34,20 @@ interface RowState {
   error: string | null
 }
 
+/** Состояние полей товара: одно и то же при загрузке списка и при добавлении. */
+function makeRow(product: EditorProduct): RowState {
+  return {
+    title: product.title,
+    price: product.price !== null ? String(product.price) : '',
+    imageUrl: product.imageUrl ?? '',
+    affiliateUrl: product.affiliateUrl ?? '',
+    saving: false,
+    saved: false,
+    confirmDelete: false,
+    error: null,
+  }
+}
+
 /**
  * Редактор товаров видео: название, цена, фото и отвязка.
  *
@@ -44,6 +59,21 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
   const [products, setProducts] = useState<EditorProduct[] | null>(null)
   const [rows, setRows] = useState<Record<string, RowState>>({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+
+  /** Добавление товара к существующему видео. */
+  const [addOpen, setAddOpen] = useState(false)
+  const [addMoreOpen, setAddMoreOpen] = useState(false)
+  const [addForm, setAddForm] = useState({
+    url: '',
+    title: '',
+    price: '',
+    imageUrl: '',
+    affiliateUrl: '',
+  })
+  const [addError, setAddError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  const limitReached = (products?.length ?? 0) >= MAX_PRODUCTS_PER_VIDEO
 
   const load = useCallback(async () => {
     setStatus('loading')
@@ -63,23 +93,7 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
       const data = (await res.json()) as { products: EditorProduct[] }
       const list = data.products ?? []
       setProducts(list)
-      setRows(
-        Object.fromEntries(
-          list.map((product) => [
-            product.id,
-            {
-              title: product.title,
-              price: product.price !== null ? String(product.price) : '',
-              imageUrl: product.imageUrl ?? '',
-              affiliateUrl: product.affiliateUrl ?? '',
-              saving: false,
-              saved: false,
-              confirmDelete: false,
-              error: null,
-            },
-          ])
-        )
-      )
+      setRows(Object.fromEntries(list.map((product) => [product.id, makeRow(product)])))
       setStatus('ready')
     } catch {
       setStatus('error')
@@ -180,10 +194,82 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
     [rows, videoId, patchRow, onChanged]
   )
 
+  /**
+   * Добавление товара: сначала проверки на клиенте (тот же allowlist, что на
+   * сервере), затем POST. Ответ содержит уже готовый для редактора товар,
+   * поэтому список дополняется без повторной загрузки.
+   */
+  const handleAdd = useCallback(async () => {
+    if (adding) return
+
+    const url = addForm.url.trim()
+    if (!url || !isAllowedProductUrl(url)) {
+      setAddError('Ссылка должна вести на товар Wildberries, Ozon, Яндекс Маркета или Kaspi')
+      return
+    }
+    if (addForm.imageUrl.trim() && !isAllowedImageUrl(addForm.imageUrl.trim())) {
+      setAddError('Ссылка на фото должна начинаться с https://')
+      return
+    }
+    if (addForm.affiliateUrl.trim() && !isAllowedAffiliateUrl(addForm.affiliateUrl.trim())) {
+      setAddError('Партнёрская ссылка должна быть https на домене mobz.site или mobz.market')
+      return
+    }
+
+    setAdding(true)
+    setAddError(null)
+
+    try {
+      const res = await fetch(`/api/videos/${videoId}/products`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productUrl: url,
+          title: addForm.title.trim(),
+          price: addForm.price.trim(),
+          imageUrl: addForm.imageUrl.trim(),
+          affiliateUrl: addForm.affiliateUrl.trim(),
+        }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        setAddError(data.error || 'Не удалось добавить товар')
+        return
+      }
+
+      if (data.product) {
+        const created = data.product as EditorProduct
+        setProducts((prev) => [...(prev ?? []), created])
+        setRows((prev) => ({ ...prev, [created.id]: makeRow(created) }))
+      } else {
+        // Ответ без товара — перечитываем список, чтобы не показывать устаревшее
+        await load()
+      }
+
+      setAddForm({ url: '', title: '', price: '', imageUrl: '', affiliateUrl: '' })
+      setAddOpen(false)
+      setAddMoreOpen(false)
+      onChanged?.()
+    } catch {
+      setAddError('Ошибка сети')
+    } finally {
+      setAdding(false)
+    }
+  }, [adding, addForm, videoId, load, onChanged])
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-white/70">Товары</h3>
+        <h3 className="text-sm font-medium text-white/70">
+          Товары
+          {status === 'ready' && products && products.length > 0 && (
+            <span className="ml-1.5 text-xs font-normal text-white/35">
+              {products.length} из {MAX_PRODUCTS_PER_VIDEO}
+            </span>
+          )}
+        </h3>
         {status === 'error' && (
           <button
             type="button"
@@ -203,9 +289,9 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
         </p>
       )}
 
-      {status === 'ready' && products?.length === 0 && (
+      {status === 'ready' && products?.length === 0 && !addOpen && (
         <p className="text-sm text-white/40">
-          К видео не привязан ни один товар. Добавить можно при загрузке видео.
+          К видео не привязан ни один товар.
         </p>
       )}
 
@@ -355,6 +441,145 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
             </div>
           )
         })}
+
+      {/* Добавление товара к уже загруженному видео */}
+      {status === 'ready' && (
+        <div className="pt-1">
+          {!addOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setAddOpen(true)
+                setAddError(null)
+              }}
+              disabled={limitReached}
+              className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/85 font-medium hover:bg-white/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              title={limitReached ? `Максимум ${MAX_PRODUCTS_PER_VIDEO} товаров` : 'Добавить товар'}
+            >
+              + Добавить товар
+            </button>
+          )}
+
+          {!addOpen && limitReached && (
+            <p className="mt-1.5 text-[11px] text-white/30">
+              Достигнут лимит: {MAX_PRODUCTS_PER_VIDEO} товаров на видео.
+            </p>
+          )}
+
+          {addOpen && (
+            <div
+              data-testid="add-product-form"
+              className="rounded-2xl bg-white/[0.03] border border-white/10 p-3 space-y-2"
+            >
+              <p className="text-xs font-medium text-white/60">Новый товар</p>
+
+              <div>
+                <label htmlFor="add-product-url" className="block text-xs text-white/40 mb-1">
+                  Ссылка на товар
+                </label>
+                <input
+                  id="add-product-url"
+                  type="url"
+                  value={addForm.url}
+                  onChange={(e) => {
+                    setAddForm((prev) => ({ ...prev, url: e.target.value }))
+                    if (addError) setAddError(null)
+                  }}
+                  placeholder="https://www.ozon.ru/product/…"
+                  disabled={adding}
+                  className="fade-input w-full"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAddMoreOpen((open) => !open)}
+                disabled={adding}
+                aria-expanded={addMoreOpen}
+                className="text-xs text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
+              >
+                {addMoreOpen ? 'Скрыть название и цену' : 'Добавить название и цену'}
+              </button>
+
+              {addMoreOpen && (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={addForm.title}
+                      onChange={(e) => setAddForm((prev) => ({ ...prev, title: e.target.value }))}
+                      placeholder="Название товара"
+                      maxLength={MAX_PRODUCT_TITLE_LENGTH}
+                      disabled={adding}
+                      className="fade-input w-full"
+                      aria-label="Название нового товара"
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={addForm.price}
+                      onChange={(e) => setAddForm((prev) => ({ ...prev, price: e.target.value }))}
+                      placeholder="Цена, например 2 990"
+                      disabled={adding}
+                      className="fade-input w-full"
+                      aria-label="Цена нового товара"
+                    />
+                  </div>
+                  <input
+                    type="url"
+                    value={addForm.imageUrl}
+                    onChange={(e) => setAddForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+                    placeholder="Ссылка на фото (https://…)"
+                    disabled={adding}
+                    className="fade-input w-full"
+                    aria-label="Фото нового товара"
+                  />
+                  <input
+                    type="url"
+                    value={addForm.affiliateUrl}
+                    onChange={(e) =>
+                      setAddForm((prev) => ({ ...prev, affiliateUrl: e.target.value }))
+                    }
+                    placeholder="Партнёрская ссылка (https://brand.mobz.site/…)"
+                    disabled={adding}
+                    className="fade-input w-full"
+                    aria-label="Партнёрская ссылка нового товара"
+                  />
+                </div>
+              )}
+
+              {addError && (
+                <p role="alert" className="text-xs text-red-400">
+                  {addError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleAdd()}
+                  disabled={adding || !addForm.url.trim()}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
+                >
+                  {adding ? 'Добавляем…' : 'Добавить'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddOpen(false)
+                    setAddMoreOpen(false)
+                    setAddError(null)
+                  }}
+                  disabled={adding}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-white/10 text-white/70 hover:bg-white/20 transition-colors disabled:opacity-50"
+                >
+                  Отмена
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

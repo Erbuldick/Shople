@@ -191,6 +191,82 @@ describe('ProductEditor', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('добавляет товар к видео и показывает его в списке', async () => {
+    const onChanged = vi.fn()
+    const created = {
+      id: 'p3',
+      title: 'Новый товар',
+      price: 1500,
+      imageUrl: null,
+      displayTitle: 'Новый товар',
+      marketplaceLabel: 'Ozon',
+      productId: '777',
+      affiliateUrl: '',
+      isTitleFallback: false,
+    }
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products: [products[0]] }))
+      .mockResolvedValueOnce(jsonResponse({ product: created }, true, 201))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" onChanged={onChanged} />)
+
+    await screen.findByDisplayValue('Фито-лампа')
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Добавить товар' }))
+    const urlField = await screen.findByLabelText('Ссылка на товар')
+    fireEvent.change(urlField, {
+      target: { value: 'https://www.ozon.ru/product/novyy-tovar-777/' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('Новый товар')).toBeTruthy())
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe('/api/videos/video-1/products')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      productUrl: 'https://www.ozon.ru/product/novyy-tovar-777/',
+    })
+    expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('не отправляет добавление со ссылкой не с маркетплейса', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ products: [products[0]] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+    await screen.findByDisplayValue('Фито-лампа')
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Добавить товар' }))
+    fireEvent.change(await screen.findByLabelText('Ссылка на товар'), {
+      target: { value: 'https://evil.example.com/product/1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(screen.getByRole('alert').textContent).toMatch(/Wildberries, Ozon/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('при лимите товаров кнопка добавления недоступна', async () => {
+    const many = Array.from({ length: 5 }, (_, index) => ({
+      ...products[0],
+      id: `p${index}`,
+      productId: `${index}`,
+    }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ products: many })))
+
+    render(<ProductEditor videoId="video-1" />)
+    await screen.findByText('5 из 5')
+
+    expect(screen.getByRole('button', { name: '+ Добавить товар' })).toBeDisabled()
+    expect(screen.getByText(/Достигнут лимит/i)).toBeTruthy()
+  })
+
   it('сбой загрузки показывает «Повторить», повтор перезапрашивает', async () => {
     const fetchMock = vi
       .fn()
