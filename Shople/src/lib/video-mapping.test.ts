@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { formatProductPrice, mapVideoProducts, toFeedProducts } from './video-mapping'
+import {
+  formatProductPrice,
+  isPlaceholderProductTitle,
+  mapVideoProducts,
+  toFeedProducts,
+} from './video-mapping'
 
 const product = {
   id: 'p1',
@@ -18,10 +23,17 @@ describe('formatProductPrice', () => {
     expect(formatProductPrice('')).toBe('')
   })
 
-  it('добавляет ₽ один раз', () => {
-    expect(formatProductPrice(2990)).toBe('2990 ₽')
-    expect(formatProductPrice('2990')).toBe('2990 ₽')
+  it('добавляет ₽ один раз и разделяет разряды', () => {
+    expect(formatProductPrice(2990)).toBe('2 990 ₽')
+    expect(formatProductPrice('2990')).toBe('2 990 ₽')
     expect(formatProductPrice('2990 ₽')).toBe('2990 ₽')
+    expect(formatProductPrice(999)).toBe('999 ₽')
+    expect(formatProductPrice(1500.5)).toBe('1 500,5 ₽')
+  })
+
+  it('отбрасывает отрицательные и нечисловые значения', () => {
+    expect(formatProductPrice(-10)).toBe('')
+    expect(formatProductPrice('дорого')).toBe('')
   })
 })
 
@@ -63,6 +75,77 @@ describe('mapVideoProducts', () => {
     expect(mapVideoProducts(null)).toEqual([])
     expect(mapVideoProducts(undefined)).toEqual([])
     expect(mapVideoProducts([])).toEqual([])
+  })
+})
+
+describe('isPlaceholderProductTitle', () => {
+  it('узнаёт заглушку, которую писал upload', () => {
+    expect(isPlaceholderProductTitle('Ozon · 3555659673')).toBe(true)
+    expect(isPlaceholderProductTitle('Wildberries · 12345678')).toBe(true)
+    expect(isPlaceholderProductTitle('Яндекс Маркет · 42')).toBe(true)
+    expect(isPlaceholderProductTitle('Kaspi · 7')).toBe(true)
+  })
+
+  it('не считает заглушкой настоящие названия и пустоту', () => {
+    expect(isPlaceholderProductTitle('Кроссовки')).toBe(false)
+    expect(isPlaceholderProductTitle('Ozon · Кроссовки')).toBe(false)
+    expect(isPlaceholderProductTitle('Ozon')).toBe(false)
+    expect(isPlaceholderProductTitle('')).toBe(true)
+    expect(isPlaceholderProductTitle(null)).toBe(true)
+  })
+})
+
+describe('оверрайды презентации товара', () => {
+  const placeholder = { ...product, title: 'Ozon · 3555659673', price: null, image_url: null }
+
+  it('данные связи важнее каталога', () => {
+    const [item] = mapVideoProducts([
+      {
+        position: 0,
+        display_title: 'Фито-лампа',
+        display_price: 2990,
+        display_image_url: 'https://cdn/override.jpg',
+        products: placeholder,
+      },
+    ])
+
+    expect(item.title).toBe('Фито-лампа')
+    expect(item.priceLabel).toBe('2 990 ₽')
+    expect(item.imageUrl).toBe('https://cdn/override.jpg')
+    expect(item.isTitleFallback).toBe(false)
+  })
+
+  it('заглушка каталога превращается в «Товар <маркетплейс>»', () => {
+    const [item] = mapVideoProducts([{ position: 0, products: placeholder }])
+
+    expect(item.title).toBe('Товар Ozon')
+    expect(item.titleForEditor).toBe('')
+    expect(item.isTitleFallback).toBe(true)
+    expect(item.priceLabel).toBe('')
+  })
+
+  it('пустая строка в оверрайде не перекрывает каталог', () => {
+    const [item] = mapVideoProducts([
+      { position: 0, display_title: '   ', products: product },
+    ])
+
+    expect(item.title).toBe('Кроссовки')
+    expect(item.titleForEditor).toBe('Кроссовки')
+  })
+
+  it('название из каталога показывается, если не заглушка', () => {
+    const [item] = mapVideoProducts([{ position: 0, products: product }])
+    expect(item.title).toBe('Кроссовки')
+    expect(item.priceValue).toBe(2990)
+  })
+
+  it('фолбэк без маркетплейса — просто «Товар»', () => {
+    const [item] = mapVideoProducts([
+      { position: 0, products: { ...placeholder, marketplace: null } },
+    ])
+    expect(item.title).toBe('Товар')
+    expect(item.marketplace).toBeNull()
+    expect(item.marketplaceLabel).toBe('')
   })
 })
 

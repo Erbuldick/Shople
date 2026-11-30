@@ -136,7 +136,7 @@ describe('fetchExploreData', () => {
       {
         id: 'p1',
         title: 'Товар',
-        price: '1500 ₽',
+        price: '1 500 ₽',
         imageUrl: 'https://cdn/p1.jpg',
         deeplink: 'https://ozon.ru/product/1',
         marketplace: 'ozon',

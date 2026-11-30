@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   videoInsertError: null as null | { message: string; code?: string },
   productInsertError: null as null | { message: string; code?: string },
   videoInsert: null as null | Record<string, unknown>,
+  videoProductInserts: [] as Record<string, unknown>[],
   removeCalls: [] as string[],
 }))
 
@@ -51,6 +52,7 @@ function makeBuilder(table: string): any {
 
   builder.insert = (payload: Record<string, unknown>) => {
     if (table === 'videos') state.videoInsert = payload
+    if (table === 'video_products') state.videoProductInserts.push(payload)
     return builder
   }
   builder.update = chain
@@ -108,6 +110,7 @@ function makeRequest(options: {
   file?: File | null
   description?: string | null
   productUrls?: string[]
+  productMeta?: unknown
   category?: string | null
 } = {}): NextRequest {
   const formData = new FormData()
@@ -115,6 +118,14 @@ function makeRequest(options: {
   if (options.description !== null) formData.append('description', options.description ?? 'Описание видео')
   if (options.category) formData.append('category', options.category)
   for (const url of options.productUrls ?? []) formData.append('productUrl', url)
+  if (options.productMeta !== undefined) {
+    formData.append(
+      'productMeta',
+      typeof options.productMeta === 'string'
+        ? options.productMeta
+        : JSON.stringify(options.productMeta)
+    )
+  }
 
   // Маршруту нужны только заголовки и formData(): jsdom-овский FormData
   // в теле NextRequest не разбирается полифиллом undici, поэтому подменяем
@@ -134,6 +145,7 @@ describe('POST /api/upload', () => {
     state.videoInsertError = null
     state.productInsertError = null
     state.videoInsert = null
+    state.videoProductInserts = []
     state.removeCalls = []
     // Лимит частоты — свой ключ на пользователя; сбрасываем через уникальный id
     state.user = { id: `u-${Math.random().toString(36).slice(2)}` }
@@ -212,6 +224,92 @@ describe('POST /api/upload', () => {
     const json = await res.json()
     expect(json.rejectedProducts).toBe(0)
     expect(json.productsLinked).toBe(0)
+  })
+
+  it('пишет название, цену и фото товара в связь', async () => {
+    state.tables.products = null
+
+    const res = await POST(
+      makeRequest({
+        productUrls: ['https://www.ozon.ru/product/123456/'],
+        productMeta: [
+          {
+            index: 0,
+            title: 'Фито-лампа',
+            price: '2 990',
+            imageUrl: 'https://cdn.example.com/lamp.jpg',
+          },
+        ],
+      })
+    )
+
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.productsUpdated).toBe(1)
+    expect(state.videoProductInserts[0]).toMatchObject({
+      display_title: 'Фито-лампа',
+      display_price: 2990,
+      display_image_url: 'https://cdn.example.com/lamp.jpg',
+    })
+  })
+
+  it('без productMeta связи создаются без презентации', async () => {
+    state.tables.products = null
+
+    const res = await POST(makeRequest({ productUrls: ['https://www.ozon.ru/product/123456/'] }))
+
+    const json = await res.json()
+    expect(json.productsLinked).toBe(1)
+    expect(json.productsUpdated).toBe(0)
+    expect(state.videoProductInserts[0]).toMatchObject({ display_title: null })
+  })
+
+  it('индекс метаданных считается по исходному списку ссылок', async () => {
+    state.tables.products = null
+
+    const res = await POST(
+      makeRequest({
+        productUrls: [
+          'https://evil.example.com/product/1', // отбрасывается фильтром
+          'https://www.ozon.ru/product/777777/',
+        ],
+        productMeta: [{ index: 1, title: 'Второй товар' }],
+      })
+    )
+
+    expect(res.status).toBe(200)
+    expect(state.videoProductInserts[0]).toMatchObject({
+      display_title: 'Второй товар',
+    })
+  })
+
+  it('мусор в productMeta не ломает загрузку', async () => {
+    state.tables.products = null
+
+    const brokenJson = await POST(
+      makeRequest({
+        productUrls: ['https://www.ozon.ru/product/123456/'],
+        productMeta: '{не json',
+      })
+    )
+    expect(brokenJson.status).toBe(200)
+
+    const badItems = await POST(
+      makeRequest({
+        productUrls: ['https://www.ozon.ru/product/123456/'],
+        productMeta: [
+          'строка',
+          { index: -1, title: 'Минус' },
+          { index: 0, title: 'а'.repeat(500) },
+          { index: 0, imageUrl: 'http://insecure.example.com/a.jpg' },
+        ],
+      })
+    )
+
+    const json = await badItems.json()
+    expect(badItems.status).toBe(200)
+    expect(json.productsUpdated).toBe(0)
+    expect(state.videoProductInserts[0]).toMatchObject({ display_title: null })
   })
 
   it('категория вне allowlist сбрасывается', async () => {

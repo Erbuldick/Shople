@@ -54,6 +54,9 @@ async function fetchFeedBase(
       author_id:creator_id,
       video_products (
         position,
+        display_title,
+        display_price,
+        display_image_url,
         products (
           id,
           title,

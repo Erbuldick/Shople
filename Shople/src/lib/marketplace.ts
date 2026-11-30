@@ -1,5 +1,18 @@
 export type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
 
+/** Человеческие названия маркетплейсов. Один словарь на весь проект. */
+export const MARKETPLACE_LABELS: Record<Marketplace, string> = {
+  wb: 'Wildberries',
+  ozon: 'Ozon',
+  yandex: 'Яндекс Маркет',
+  kaspi: 'Kaspi',
+}
+
+/** Подпись для UI: известный маркетплейс → название, иначе пустая строка. */
+export function marketplaceLabel(marketplace: string | null | undefined): string {
+  return isKnownMarketplace(marketplace ?? null) ? MARKETPLACE_LABELS[marketplace as Marketplace] : ''
+}
+
 /**
  * Определяет маркетплейс по ссылке на товар.
  * Возвращает только значения из enum БД (`marketplace`).

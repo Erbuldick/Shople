@@ -1,0 +1,172 @@
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import ProductEditor from './ProductEditor'
+
+const products = [
+  {
+    id: 'p1',
+    title: 'Фито-лампа',
+    price: 2990,
+    imageUrl: 'https://cdn.example.com/lamp.jpg',
+    displayTitle: 'Фито-лампа',
+    marketplaceLabel: 'Ozon',
+    productId: '3555659673',
+  },
+  {
+    id: 'p2',
+    title: '',
+    price: null,
+    imageUrl: null,
+    displayTitle: 'Товар Ozon',
+    marketplaceLabel: 'Ozon',
+    productId: '111',
+  },
+]
+
+function jsonResponse(body: unknown, ok = true, status = 200) {
+  return { ok, status, json: async () => body } as unknown as Response
+}
+
+describe('ProductEditor', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('загружает товары и показывает заполненные поля', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ products }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+
+    expect(screen.getByText('Загрузка товаров…')).toBeTruthy()
+
+    await waitFor(() => expect(screen.getByDisplayValue('Фито-лампа')).toBeTruthy())
+    expect(screen.getByDisplayValue('2990')).toBeTruthy()
+    expect(screen.getByDisplayValue('https://cdn.example.com/lamp.jpg')).toBeTruthy()
+  })
+
+  it('пустое название показывает заглушку в placeholder', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ products })))
+
+    render(<ProductEditor videoId="video-1" />)
+
+    await waitFor(() => expect(screen.getByPlaceholderText('Товар Ozon')).toBeTruthy())
+  })
+
+  it('сохраняет правку через PATCH и сообщает об успехе', async () => {
+    const onChanged = vi.fn()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products }))
+      .mockResolvedValueOnce(jsonResponse({ product: {} }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" onChanged={onChanged} />)
+
+    const titleInput = await screen.findByDisplayValue('Фито-лампа')
+    fireEvent.change(titleInput, { target: { value: 'Лампа для рассады' } })
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Сохранить' })[0])
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe('/api/videos/video-1/products/p1')
+    expect(init.method).toBe('PATCH')
+    expect(JSON.parse(String(init.body))).toEqual({
+      title: 'Лампа для рассады',
+      price: '2990',
+      imageUrl: 'https://cdn.example.com/lamp.jpg',
+    })
+  })
+
+  it('показывает ошибку сервера и не падает', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products }))
+      .mockResolvedValueOnce(jsonResponse({ error: 'Цена должна быть числом' }, false, 400))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+
+    await screen.findByDisplayValue('Фито-лампа')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Сохранить' })[0])
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('Цена должна быть числом')
+    )
+  })
+
+  it('не отправляет http-ссылку на фото', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+
+    const imageInput = await screen.findByDisplayValue('https://cdn.example.com/lamp.jpg')
+    fireEvent.change(imageInput, { target: { value: 'http://insecure.example.com/a.jpg' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Сохранить' })[0])
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    // Второго запроса (PATCH) не было
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('убирает товар только после подтверждения', async () => {
+    const onChanged = vi.fn()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products }))
+      .mockResolvedValueOnce({ ok: true, status: 204, json: async () => ({}) } as unknown as Response)
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" onChanged={onChanged} />)
+
+    await screen.findByDisplayValue('Фито-лампа')
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Убрать товар/ })[0])
+    expect(screen.getByText('Убрать?')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Да' }))
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    // Первый товар исчез из списка
+    await waitFor(() => expect(screen.queryByDisplayValue('Фито-лампа')).toBeNull())
+
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe('/api/videos/video-1/products/p1')
+    expect(init.method).toBe('DELETE')
+  })
+
+  it('пустой список показывает подсказку', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ products: [] })))
+
+    render(<ProductEditor videoId="video-1" />)
+
+    await waitFor(() =>
+      expect(screen.getByText(/не привязан ни один товар/i)).toBeTruthy()
+    )
+  })
+
+  it('сбой загрузки показывает «Повторить», повтор перезапрашивает', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({}, false, 500))
+      .mockResolvedValueOnce(jsonResponse({ products }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+
+    await waitFor(() => expect(screen.getByText('Повторить')).toBeTruthy())
+    fireEvent.click(screen.getByText('Повторить'))
+
+    await waitFor(() => expect(screen.getByDisplayValue('Фито-лампа')).toBeTruthy())
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})

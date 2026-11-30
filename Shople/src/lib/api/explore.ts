@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { VIDEO_CATEGORIES, type VideoCategory } from '@/lib/categories'
+import { mapVideoProducts } from '@/lib/video-mapping'
 
 export interface ExploreVideo {
   id: string
@@ -48,6 +49,10 @@ export async function fetchExploreData(): Promise<ExploreData> {
       creator_id,
       profiles (display_name, username),
       video_products (
+        position,
+        display_title,
+        display_price,
+        display_image_url,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -81,17 +86,16 @@ export async function fetchExploreData(): Promise<ExploreData> {
 
     if (row.category) usedCategories.add(row.category)
 
-    for (const link of row.video_products || []) {
-      const p = link?.products
-      if (p && !productMap.has(p.id)) {
-        productMap.set(p.id, {
-          id: p.id,
-          title: p.title,
-          price: p.price != null ? `${p.price} ₽` : null,
-          imageUrl: p.image_url ?? null,
-          deeplink: p.deeplink ?? null,
-          marketplace: p.marketplace ?? null,
-          productId: p.product_id ?? null,
+    for (const product of mapVideoProducts(row.video_products)) {
+      if (!productMap.has(product.id)) {
+        productMap.set(product.id, {
+          id: product.id,
+          title: product.title,
+          price: product.priceLabel || null,
+          imageUrl: product.imageUrl,
+          deeplink: product.deeplink,
+          marketplace: product.marketplace,
+          productId: product.productId,
         })
       }
     }

@@ -6,12 +6,18 @@ import {
   detectMarketplace,
   extractProductId,
   isPlausibleProductId,
+  MARKETPLACE_LABELS,
   type Marketplace,
 } from '@/lib/marketplace'
 import { isKnownCategory } from '@/lib/categories'
 import { isAllowedProductUrl } from '@/lib/url-guard'
 import { logAndSanitize, publicError } from '@/lib/sanitize-error'
 import { rateLimit } from '@/lib/rate-limit'
+import {
+  isEmptyProductOverride,
+  parseProductOverride,
+  type ProductOverrideInput,
+} from '@/lib/product-input'
 import {
   MAX_PRODUCTS_PER_VIDEO,
   MAX_VIDEO_SIZE_BYTES,
@@ -24,13 +30,6 @@ export const maxDuration = 60
 const STORAGE_BUCKET = 'Videos'
 const UPLOAD_LIMIT = 10 // загрузок
 const UPLOAD_WINDOW_MS = 60 * 60 * 1000 // в час
-
-const MARKETPLACE_LABELS: Record<Marketplace, string> = {
-  wb: 'Wildberries',
-  ozon: 'Ozon',
-  yandex: 'Яндекс Маркет',
-  kaspi: 'Kaspi',
-}
 
 const ALLOWED_MIME = [
   'video/mp4',
@@ -186,35 +185,48 @@ export async function POST(req: NextRequest) {
     }
 
     // --- Товары + связи с видео (до 5; ошибки не блокируют загрузку) ---
-    const rawProductUrls = formData
+    // Индекс сохраняем: он же ключ для необязательных данных товара,
+    // присланных отдельным массивом.
+    const rawProductEntries = formData
       .getAll('productUrl')
-      .map((value) => String(value ?? '').trim())
-      .filter((value) => value.length > 0)
+      .map((value, index) => ({ index, url: String(value ?? '').trim() }))
+      .filter((entry) => entry.url.length > 0)
 
     // Ссылки не с доменов маркетплейсов отбрасываем целиком
-    const allowedProductUrls = rawProductUrls.filter((value) => isAllowedProductUrl(value))
-    const rejectedProducts = rawProductUrls.length - allowedProductUrls.length
+    const allowedProductEntries = rawProductEntries.filter((entry) =>
+      isAllowedProductUrl(entry.url)
+    )
+    const rejectedProducts = rawProductEntries.length - allowedProductEntries.length
+
+    // Название/цена/фото, которые автор ввёл вручную
+    const productMeta = parseProductMeta(formData.get('productMeta'))
 
     // Маркетплейс определяем по самой ссылке: одно поле формы на все ссылки
     // раньше подменяло домен (ссылка Ozon уезжала в Wildberries).
-    const uniqueLinks = new Map<string, { link: string; marketplace: Marketplace; productId: string }>()
+    const uniqueLinks = new Map<
+      string,
+      { index: number; link: string; marketplace: Marketplace; productId: string }
+    >()
 
-    for (const link of allowedProductUrls) {
-      const marketplace = detectMarketplace(link)
-      const productId = extractProductId(link, marketplace)
+    for (const entry of allowedProductEntries) {
+      const marketplace = detectMarketplace(entry.url)
+      const productId = extractProductId(entry.url, marketplace)
 
       if (!isPlausibleProductId(productId)) continue
 
       const key = `${marketplace}:${productId}`
-      if (!uniqueLinks.has(key)) uniqueLinks.set(key, { link, marketplace, productId })
+      if (!uniqueLinks.has(key)) {
+        uniqueLinks.set(key, { index: entry.index, link: entry.url, marketplace, productId })
+      }
     }
 
     const productLinks = Array.from(uniqueLinks.values()).slice(0, MAX_PRODUCTS_PER_VIDEO)
 
     let productsLinked = 0
+    let productsUpdated = 0
 
     for (let index = 0; index < productLinks.length; index++) {
-      const { link, marketplace, productId } = productLinks[index]
+      const { index: sourceIndex, link, marketplace, productId } = productLinks[index]
 
       try {
         const productRowId = await ensureProduct(supabase, {
@@ -225,12 +237,17 @@ export async function POST(req: NextRequest) {
 
         if (!productRowId) continue
 
+        const override = productMeta.get(sourceIndex)
+
         const { error: linkError } = await supabase
           .from('video_products')
           .insert({
             video_id: videoRow.id,
             product_id: productRowId,
             position: index,
+            display_title: override?.title ?? null,
+            display_price: override?.price ?? null,
+            display_image_url: override?.imageUrl ?? null,
           })
 
         if (linkError) {
@@ -242,6 +259,7 @@ export async function POST(req: NextRequest) {
         }
 
         productsLinked++
+        if (override) productsUpdated++
       } catch (e) {
         console.error('Product linking failed:', e)
       }
@@ -253,6 +271,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       productsLinked,
+      productsUpdated,
       rejectedProducts,
       video: {
         id: videoRow.id,
@@ -267,6 +286,46 @@ export async function POST(req: NextRequest) {
     logAndSanitize(error, 'internal', 'upload')
     return NextResponse.json({ error: publicError('internal') }, { status: 500 })
   }
+}
+
+/**
+ * Необязательные данные товара из формы:
+ * `productMeta = [{"index":0,"title":"…","price":"2990","imageUrl":"https://…"}]`.
+ *
+ * `index` — позиция в исходном массиве `productUrl`. Невалидные элементы
+ * молча отбрасываются: товар всё равно привязывается, просто без оверрайдов.
+ */
+function parseProductMeta(raw: FormDataEntryValue | null): Map<number, ProductOverrideInput> {
+  const result = new Map<number, ProductOverrideInput>()
+  if (typeof raw !== 'string' || !raw.trim()) return result
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return result
+  }
+  if (!Array.isArray(parsed)) return result
+
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') continue
+
+    const record = item as Record<string, unknown>
+    const index = Number(record.index)
+    if (!Number.isInteger(index) || index < 0) continue
+
+    const override = parseProductOverride({
+      title: record.title,
+      price: record.price,
+      imageUrl: record.imageUrl,
+    })
+
+    if (!override.ok || isEmptyProductOverride(override.value)) continue
+
+    result.set(index, override.value)
+  }
+
+  return result
 }
 
 /** Товар переиспользуется по (marketplace, product_id). Гонка → повторное чтение. */

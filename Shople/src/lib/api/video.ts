@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { mapVideoProducts } from '@/lib/video-mapping'
 
 export interface PublicVideoProduct {
   id: string
@@ -58,6 +59,9 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
       profiles (display_name, username, avatar_url),
       video_products (
         position,
+        display_title,
+        display_price,
+        display_image_url,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -86,20 +90,17 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
 
   const profile = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles
 
-  const products: PublicVideoProduct[] = ((data.video_products as any[]) || [])
-    .slice()
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    .map((link) => link.products)
-    .filter(Boolean)
-    .map((p: any) => ({
-      id: p.id,
-      title: p.title,
-      price: p.price != null ? `${p.price} ₽` : null,
-      imageUrl: p.image_url ?? null,
-      deeplink: p.deeplink ?? null,
-      marketplace: p.marketplace ?? null,
-      productId: p.product_id ?? null,
-    }))
+  const products: PublicVideoProduct[] = mapVideoProducts(
+    (data.video_products as any[]) || []
+  ).map((p) => ({
+    id: p.id,
+    title: p.title,
+    price: p.priceLabel || null,
+    imageUrl: p.imageUrl,
+    deeplink: p.deeplink,
+    marketplace: p.marketplace,
+    productId: p.productId,
+  }))
 
   return {
     id: data.id,

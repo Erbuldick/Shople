@@ -40,8 +40,13 @@ describe('VideoEditModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
+    // Модалка сначала загружает товары видео (GET), потом сохраняет видео (PATCH)
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const patchCall = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'PATCH'
+    )
+    expect(patchCall).toBeDefined()
+    const [, init] = patchCall as [string, RequestInit]
     expect(JSON.parse(String(init.body)).category).toBe('fashion')
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled())

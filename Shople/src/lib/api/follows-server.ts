@@ -55,6 +55,9 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       profiles (display_name, username, avatar_url),
       video_products (
         position,
+        display_title,
+        display_price,
+        display_image_url,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)

@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { VIDEO_CATEGORIES } from '@/lib/categories'
 import Select from '@/components/ui/Select'
+import { detectMarketplace, marketplaceLabel } from '@/lib/marketplace'
+import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
 import { MAX_PRODUCTS_PER_VIDEO, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
 interface UploadResponse {
@@ -14,27 +16,36 @@ interface UploadResponse {
     status: string
     hls_url: string
   }
+  productsLinked?: number
+  productsUpdated?: number
   error?: string
 }
 
 type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
 
+/** Черновик товара: ссылка + необязательное название, цена и фото. */
+interface ProductDraft {
+  url: string
+  title: string
+  price: string
+  imageUrl: string
+  /** Раскрыты ли дополнительные поля */
+  open: boolean
+}
+
+function emptyProduct(open = false): ProductDraft {
+  return { url: '', title: '', price: '', imageUrl: '', open }
+}
+
 // Лимиты — из общего модуля: раньше интерфейс обещал 500 МБ, а сервер резал на 100 МБ
 const MAX_SIZE = MAX_VIDEO_SIZE_BYTES
 const MAX_PRODUCTS = MAX_PRODUCTS_PER_VIDEO
-
-const MARKETPLACES: Record<Marketplace, { name: string; color: string }> = {
-  wb: { name: 'Wildberries', color: 'bg-purple-600' },
-  ozon: { name: 'Ozon', color: 'bg-blue-600' },
-  yandex: { name: 'Яндекс Маркет', color: 'bg-yellow-600' },
-  kaspi: { name: 'Kaspi', color: 'bg-red-600' },
-}
 
 export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [description, setDescription] = useState('')
-  const [productLinks, setProductLinks] = useState<string[]>([''])
+  const [products, setProducts] = useState<ProductDraft[]>([emptyProduct()])
   const [category, setCategory] = useState('')
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -124,6 +135,18 @@ export default function UploadPage() {
     }
   }, [])
 
+  const updateProduct = useCallback((index: number, patch: Partial<ProductDraft>) => {
+    setProducts((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)))
+  }, [])
+
+  const removeProduct = useCallback((index: number) => {
+    setProducts((prev) => (prev.length === 1 ? [emptyProduct()] : prev.filter((_, i) => i !== index)))
+  }, [])
+
+  const addProduct = useCallback(() => {
+    setProducts((prev) => (prev.length >= MAX_PRODUCTS ? prev : [...prev, emptyProduct()]))
+  }, [])
+
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -133,6 +156,21 @@ export default function UploadPage() {
     }
     if (!description.trim()) {
       setError('Добавьте описание видео')
+      return
+    }
+
+    // Ссылки отправляем в исходном порядке, а данные товара — отдельным
+    // массивом с тем же индексом: сервер отбрасывает ссылки не с доменов
+    // маркетплейсов, поэтому выравнивание по позиции обязательно
+    const filledProducts = products
+      .map((item) => ({ ...item, url: item.url.trim() }))
+      .filter((item) => item.url.length > 0)
+
+    const invalidImage = filledProducts.find(
+      (item) => item.imageUrl.trim() && !isAllowedImageUrl(item.imageUrl.trim())
+    )
+    if (invalidImage) {
+      setError('Ссылка на фото товара должна начинаться с https://')
       return
     }
 
@@ -147,12 +185,21 @@ export default function UploadPage() {
       formData.append('video', file)
       // Название видео берётся из описания на сервере — поле «Название» убрано
       if (description.trim()) formData.append('description', description.trim())
-      // До 5 товаров: повторяющийся ключ productUrl читается на сервере через getAll
-      productLinks
-        .map((link) => link.trim())
-        .filter((link) => link.length > 0)
+
+      filledProducts.slice(0, MAX_PRODUCTS).forEach((item) => formData.append('productUrl', item.url))
+
+      const meta = filledProducts
         .slice(0, MAX_PRODUCTS)
-        .forEach((link) => formData.append('productUrl', link))
+        .map((item, index) => ({
+          index,
+          title: item.title.trim(),
+          price: item.price.trim(),
+          imageUrl: item.imageUrl.trim(),
+        }))
+        .filter((item) => item.title || item.price || item.imageUrl)
+
+      if (meta.length > 0) formData.append('productMeta', JSON.stringify(meta))
+
       if (category) formData.append('category', category)
 
       // Реальный прогресс через XHR
@@ -202,7 +249,7 @@ export default function UploadPage() {
       setUploading(false)
       setProgress(0)
     }
-  }, [file, description, productLinks, category])
+  }, [file, description, products, category])
 
   const formatFileSize = (bytes: number): string => {
     return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
@@ -351,62 +398,110 @@ export default function UploadPage() {
             />
           </div>
 
-          {/* Ссылки на товары (до 5) */}
+          {/* Ссылки на товары (до 5) + необязательные данные для карточки */}
           <div>
             <label className="block text-sm font-medium text-white/50 mb-2">
               Товары в видео <span className="text-white/30">(до {MAX_PRODUCTS})</span>
             </label>
 
-            <div className="space-y-2">
-              {productLinks.map((link, index) => (
-                <div key={index} className="flex gap-2">
-                  <input
-                    type="url"
-                    value={link}
-                    onChange={(e) =>
-                      setProductLinks((prev) =>
-                        prev.map((v, i) => (i === index ? e.target.value : v))
-                      )
-                    }
-                    className="fade-input flex-1"
-                    placeholder={
-                      index === 0
-                        ? 'https://www.wildberries.ru/catalog/...'
-                        : 'Ещё один товар…'
-                    }
-                    disabled={uploading}
-                    aria-label={`Ссылка на товар ${index + 1}`}
-                  />
-                  {productLinks.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setProductLinks((prev) => prev.filter((_, i) => i !== index))
+            <div className="space-y-3">
+              {products.map((item, index) => (
+                <div key={index} className="rounded-2xl bg-white/[0.03] p-3 space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={item.url}
+                      onChange={(e) => updateProduct(index, { url: e.target.value })}
+                      className="fade-input flex-1"
+                      placeholder={
+                        index === 0
+                          ? 'https://www.wildberries.ru/catalog/...'
+                          : 'Ещё один товар…'
                       }
                       disabled={uploading}
-                      className="px-3 rounded-xl text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-40"
-                      aria-label={`Удалить товар ${index + 1}`}
-                    >
-                      ✕
-                    </button>
+                      aria-label={`Ссылка на товар ${index + 1}`}
+                    />
+                    {products.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeProduct(index)}
+                        disabled={uploading}
+                        className="px-3 rounded-xl text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-40"
+                        aria-label={`Удалить товар ${index + 1}`}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => updateProduct(index, { open: !item.open })}
+                    disabled={uploading}
+                    className="text-xs text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
+                    aria-expanded={item.open}
+                  >
+                    {item.open ? 'Скрыть название и цену' : 'Добавить название и цену'}
+                  </button>
+
+                  {item.open && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={item.title}
+                        onChange={(e) => updateProduct(index, { title: e.target.value })}
+                        className="fade-input"
+                        placeholder="Название товара"
+                        maxLength={MAX_PRODUCT_TITLE_LENGTH}
+                        disabled={uploading}
+                        aria-label={`Название товара ${index + 1}`}
+                      />
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={item.price}
+                        onChange={(e) => updateProduct(index, { price: e.target.value })}
+                        className="fade-input"
+                        placeholder="Цена, например 2 990"
+                        disabled={uploading}
+                        aria-label={`Цена товара ${index + 1}`}
+                      />
+                      <input
+                        type="url"
+                        value={item.imageUrl}
+                        onChange={(e) => updateProduct(index, { imageUrl: e.target.value })}
+                        className="fade-input sm:col-span-2"
+                        placeholder="Ссылка на фото (https://…)"
+                        disabled={uploading}
+                        aria-label={`Фото товара ${index + 1}`}
+                      />
+                    </div>
+                  )}
+
+                  {item.url.trim() && !item.title.trim() && !item.open && (
+                    <p className="text-xs text-white/30">
+                      Без названия карточка будет выглядеть как «Товар{' '}
+                      {marketplaceLabel(detectMarketplace(item.url))}»
+                    </p>
                   )}
                 </div>
               ))}
             </div>
 
-            {productLinks.length < MAX_PRODUCTS && (
+            {products.length < MAX_PRODUCTS && (
               <button
                 type="button"
-                onClick={() => setProductLinks((prev) => [...prev, ''])}
+                onClick={addProduct}
                 disabled={uploading}
-                className="mt-2 text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
+                className="mt-3 text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] transition-colors disabled:opacity-40"
               >
                 + Добавить товар
               </button>
             )}
 
             <p className="mt-1.5 text-xs text-white/30">
-              Ссылка автоматически определяет маркетплейс: WB, Ozon, Яндекс Маркет, Kaspi
+              Ссылка автоматически определяет маркетплейс: WB, Ozon, Яндекс Маркет, Kaspi.
+              Название, цена и фото необязательны, но без них карточка выглядит пустой.
             </p>
           </div>
 
