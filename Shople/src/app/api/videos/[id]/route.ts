@@ -104,7 +104,7 @@ export async function DELETE(
   // Проверяем владельца явно, чтобы вернуть внятную ошибку
   const { data: existing } = await supabase
     .from('videos')
-    .select('id, creator_id, hls_url')
+    .select('id, creator_id, hls_url, thumbnail_url')
     .eq('id', id)
     .maybeSingle()
 
@@ -127,12 +127,16 @@ export async function DELETE(
     return NextResponse.json({ error: publicError('bad_request') }, { status: 400 })
   }
 
-  // Очищаем файл в Storage (best-effort: не блокируем удаление записи)
-  const storagePath = extractStoragePath(existing.hls_url)
-  if (storagePath) {
+  // Очищаем файлы в Storage (best-effort: не блокируем удаление записи).
+  // Обложка лежит отдельным объектом — без неё место не освобождается.
+  const storagePaths = [existing.hls_url, existing.thumbnail_url]
+    .map((url) => extractStoragePath(url))
+    .filter((path): path is string => path !== null)
+
+  if (storagePaths.length > 0) {
     const { error: storageError } = await supabase.storage
       .from(STORAGE_BUCKET)
-      .remove([storagePath])
+      .remove(storagePaths)
 
     if (storageError) {
       console.warn('Storage cleanup failed:', storageError.message)
@@ -140,7 +144,7 @@ export async function DELETE(
   }
 
   revalidateTag('feed')
-  return NextResponse.json({ success: true, storageCleaned: !!storagePath })
+  return NextResponse.json({ success: true, storageCleaned: storagePaths.length > 0 })
 }
 
 const STORAGE_BUCKET = 'Videos'

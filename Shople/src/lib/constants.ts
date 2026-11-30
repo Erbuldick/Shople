@@ -14,3 +14,14 @@ export const MAX_PRODUCTS_PER_VIDEO = 5
 
 /** Минимальная длина жалобы. */
 export const MIN_REPORT_REASON_LENGTH = 10
+
+/**
+ * Обложка видео (кадр из самого ролика).
+ * Размер ограничен: обложка уходит в ленту и в превью ссылок, гигантский
+ * JPEG там не нужен.
+ */
+export const MAX_POSTER_SIZE_MB = 1.5
+export const MAX_POSTER_SIZE_BYTES = Math.round(MAX_POSTER_SIZE_MB * 1024 * 1024)
+export const POSTER_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+/** Ширина обложки в пикселях; высота — 16/9 от неё. */
+export const POSTER_WIDTH = 720

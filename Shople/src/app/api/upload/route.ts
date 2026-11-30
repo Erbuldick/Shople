@@ -23,6 +23,11 @@ import {
   MAX_VIDEO_SIZE_BYTES,
   MAX_VIDEO_SIZE_MB,
 } from '@/lib/constants'
+import {
+  isAllowedPosterSize,
+  isAllowedPosterType,
+  posterFileName,
+} from '@/lib/poster'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -160,6 +165,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // --- Обложка (кадр из видео, снят в браузере) ---
+    // Необязательна: не прошла проверку — загрузка продолжается без неё.
+    const { posterUrl, posterPath } = await uploadPoster(supabase, user.id, formData.get('poster'))
+
     // --- Создаём запись видео (возвращаем реальный id) ---
     const { data: videoRow, error: videoError } = await supabase
       .from('videos')
@@ -169,6 +178,7 @@ export async function POST(req: NextRequest) {
         description,
         category,
         hls_url: urlData.publicUrl,
+        thumbnail_url: posterUrl,
         status: 'draft',
       })
       .select('id, title, status, hls_url, category')
@@ -176,8 +186,9 @@ export async function POST(req: NextRequest) {
 
     if (videoError || !videoRow) {
       logAndSanitize(videoError, 'internal', 'upload-video')
-      // Файл уже в Storage — без этого он остаётся сиротой и занимает место
+      // Файлы уже в Storage — без этого они остаются сиротами и занимают место
       await removeStorageObject(supabase, storagePath)
+      if (posterPath) await removeStorageObject(supabase, posterPath)
       return NextResponse.json(
         { error: publicError('internal') },
         { status: 500 }
@@ -384,5 +395,57 @@ async function removeStorageObject(supabase: SupabaseClient, path: string): Prom
     if (error) console.warn('Storage cleanup failed:', error.message)
   } catch (e) {
     console.warn('Storage cleanup threw:', e)
+  }
+}
+
+/**
+ * Обложка видео: файл `poster` из формы.
+ *
+ * Путь `<uid>/posters/<ts>.jpg` укладывается в политику bucket
+ * (`foldername(name)[1] = auth.uid()`). Любая проблема — повод продолжить
+ * загрузку без обложки: сам ролик важнее картинки.
+ */
+async function uploadPoster(
+  supabase: SupabaseClient,
+  userId: string,
+  raw: FormDataEntryValue | null
+): Promise<{ posterUrl: string | null; posterPath: string | null }> {
+  const empty = { posterUrl: null, posterPath: null }
+
+  if (!raw || typeof raw === 'string') return empty
+
+  const poster = raw as File
+  if (!isAllowedPosterType(poster.type) || !isAllowedPosterSize(poster.size)) {
+    console.warn('Poster rejected:', poster.type, poster.size)
+    return empty
+  }
+
+  const path = `${userId}/posters/${posterFileName()}`
+
+  try {
+    const buffer = Buffer.from(await poster.arrayBuffer())
+    const { error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(path, buffer, {
+        cacheControl: '31536000',
+        upsert: false,
+        contentType: poster.type,
+      })
+
+    if (error) {
+      console.warn('Poster upload failed:', error.message)
+      return empty
+    }
+
+    const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
+    if (!data?.publicUrl) {
+      await removeStorageObject(supabase, path)
+      return empty
+    }
+
+    return { posterUrl: data.publicUrl, posterPath: path }
+  } catch (e) {
+    console.warn('Poster upload threw:', e)
+    return empty
   }
 }

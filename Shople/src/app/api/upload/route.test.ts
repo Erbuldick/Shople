@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
-import { MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
+import { MAX_POSTER_SIZE_BYTES, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
 /**
  * Тесты маршрута загрузки.
@@ -13,10 +13,12 @@ const state = vi.hoisted(() => ({
   user: { id: 'u1' } as { id: string } | null,
   tables: {} as Record<string, unknown>,
   uploadError: null as null | { message: string },
+  posterUploadError: null as null | { message: string },
   videoInsertError: null as null | { message: string; code?: string },
   productInsertError: null as null | { message: string; code?: string },
   videoInsert: null as null | Record<string, unknown>,
   videoProductInserts: [] as Record<string, unknown>[],
+  uploadPaths: [] as string[],
   removeCalls: [] as string[],
 }))
 
@@ -27,7 +29,13 @@ vi.mock('@/lib/supabase/server', () => ({
     },
     storage: {
       from: () => ({
-        upload: async () => ({ error: state.uploadError }),
+        upload: async (path: string) => {
+          state.uploadPaths.push(path)
+          if (path.includes('/posters/') && state.posterUploadError) {
+            return { error: state.posterUploadError }
+          }
+          return { error: state.uploadError }
+        },
         getPublicUrl: (path: string) => ({
           data: { publicUrl: `https://proj.supabase.co/storage/v1/object/public/Videos/${path}` },
         }),
@@ -106,17 +114,24 @@ function makeFile(name = 'clip.mp4', type = 'video/mp4', size = 1024): File {
   return file
 }
 
+/** Обложка: картинка с нужным типом и размером. */
+function makePoster(type = 'image/jpeg', size = 20_000): File {
+  return makeFile('poster.jpg', type, size)
+}
+
 function makeRequest(options: {
   file?: File | null
   description?: string | null
   productUrls?: string[]
   productMeta?: unknown
+  poster?: File | null
   category?: string | null
 } = {}): NextRequest {
   const formData = new FormData()
   if (options.file !== null) formData.append('video', options.file ?? makeFile())
   if (options.description !== null) formData.append('description', options.description ?? 'Описание видео')
   if (options.category) formData.append('category', options.category)
+  if (options.poster) formData.append('poster', options.poster)
   for (const url of options.productUrls ?? []) formData.append('productUrl', url)
   if (options.productMeta !== undefined) {
     formData.append(
@@ -146,7 +161,9 @@ describe('POST /api/upload', () => {
     state.productInsertError = null
     state.videoInsert = null
     state.videoProductInserts = []
+    state.uploadPaths = []
     state.removeCalls = []
+    state.posterUploadError = null
     // Лимит частоты — свой ключ на пользователя; сбрасываем через уникальный id
     state.user = { id: `u-${Math.random().toString(36).slice(2)}` }
   })
@@ -361,5 +378,58 @@ describe('POST /api/upload', () => {
     expect(res.status).toBe(500)
     expect(json.error).not.toContain('service_role')
     expect(json.error).toMatch(/Внутренняя ошибка/)
+  })
+
+  describe('обложка видео', () => {
+    it('сохраняет обложку и пишет её в thumbnail_url', async () => {
+      const res = await POST(makeRequest({ poster: makePoster() }))
+      expect(res.status).toBe(200)
+
+      const posterPath = state.uploadPaths.find((path) => path.includes('/posters/'))
+      expect(posterPath).toMatch(/^u-[a-z0-9]+\/posters\/poster-\d+\.jpg$/)
+      expect(String(state.videoInsert?.thumbnail_url)).toContain('/posters/')
+    })
+
+    it('без обложки видео создаётся с пустым thumbnail_url', async () => {
+      const res = await POST(makeRequest())
+      expect(res.status).toBe(200)
+
+      expect(state.videoInsert?.thumbnail_url).toBeNull()
+      expect(state.uploadPaths.some((path) => path.includes('/posters/'))).toBe(false)
+    })
+
+    it('обложка больше лимита отбрасывается, видео создаётся', async () => {
+      const res = await POST(
+        makeRequest({ poster: makePoster('image/jpeg', MAX_POSTER_SIZE_BYTES + 1) })
+      )
+
+      expect(res.status).toBe(200)
+      expect(state.videoInsert?.thumbnail_url).toBeNull()
+    })
+
+    it('неподдерживаемый тип обложки отбрасывается', async () => {
+      const res = await POST(makeRequest({ poster: makePoster('image/svg+xml') }))
+
+      expect(res.status).toBe(200)
+      expect(state.videoInsert?.thumbnail_url).toBeNull()
+    })
+
+    it('сбой загрузки обложки не ломает загрузку видео', async () => {
+      state.posterUploadError = { message: 'storage is down' }
+
+      const res = await POST(makeRequest({ poster: makePoster() }))
+      expect(res.status).toBe(200)
+      expect(state.videoInsert?.thumbnail_url).toBeNull()
+    })
+
+    it('при сбое вставки видео удаляются и файл, и обложка', async () => {
+      state.videoInsertError = { message: 'insert failed' }
+
+      const res = await POST(makeRequest({ poster: makePoster() }))
+      expect(res.status).toBe(500)
+
+      expect(state.removeCalls.some((path) => path.includes('/posters/'))).toBe(true)
+      expect(state.removeCalls.some((path) => !path.includes('/posters/'))).toBe(true)
+    })
   })
 })

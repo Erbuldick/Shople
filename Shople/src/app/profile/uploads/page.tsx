@@ -5,6 +5,7 @@ import { VIDEO_CATEGORIES } from '@/lib/categories'
 import Select from '@/components/ui/Select'
 import { detectMarketplace, marketplaceLabel } from '@/lib/marketplace'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
+import { capturePoster } from '@/lib/poster'
 import { MAX_PRODUCTS_PER_VIDEO, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
 interface UploadResponse {
@@ -22,6 +23,13 @@ interface UploadResponse {
 }
 
 type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
+
+/** Обложка: кадр из видео, снятый в браузере до отправки. */
+interface PosterState {
+  status: 'idle' | 'capturing' | 'ready' | 'failed'
+  blob: Blob | null
+  previewUrl: string | null
+}
 
 /** Черновик товара: ссылка + необязательное название, цена и фото. */
 interface ProductDraft {
@@ -56,6 +64,9 @@ export default function UploadPage() {
   const inputRef = useRef<HTMLInputElement>(null)
   const xhrRef = useRef<XMLHttpRequest | null>(null)
 
+  /** Обложка: кадр из выбранного файла, снятый в браузере. */
+  const [poster, setPoster] = useState<PosterState>({ status: 'idle', blob: null, previewUrl: null })
+
   // Уход со страницы отменяет загрузку: XHR держал бы соединение и дёргал
   // setState уже размонтированного компонента
   useEffect(
@@ -65,6 +76,36 @@ export default function UploadPage() {
     },
     []
   )
+
+  // Кадр снимается сразу после выбора файла: к моменту «Загрузить»
+  // обложка обычно готова, а неудача не мешает загрузке
+  useEffect(() => {
+    if (!file) {
+      setPoster({ status: 'idle', blob: null, previewUrl: null })
+      return
+    }
+
+    let cancelled = false
+    let createdUrl: string | null = null
+
+    setPoster({ status: 'capturing', blob: null, previewUrl: null })
+
+    void capturePoster(file).then((blob) => {
+      if (cancelled) return
+      if (!blob) {
+        setPoster({ status: 'failed', blob: null, previewUrl: null })
+        return
+      }
+
+      createdUrl = URL.createObjectURL(blob)
+      setPoster({ status: 'ready', blob, previewUrl: createdUrl })
+    })
+
+    return () => {
+      cancelled = true
+      if (createdUrl) URL.revokeObjectURL(createdUrl)
+    }
+  }, [file])
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -183,6 +224,13 @@ export default function UploadPage() {
     try {
       const formData = new FormData()
       formData.append('video', file)
+      // Обложка необязательна: без неё видео всё равно загрузится
+      if (poster.status === 'ready' && poster.blob) {
+        formData.append(
+          'poster',
+          new File([poster.blob], 'poster.jpg', { type: 'image/jpeg' })
+        )
+      }
       // Название видео берётся из описания на сервере — поле «Название» убрано
       if (description.trim()) formData.append('description', description.trim())
 
@@ -249,7 +297,7 @@ export default function UploadPage() {
       setUploading(false)
       setProgress(0)
     }
-  }, [file, description, products, category])
+  }, [file, description, products, category, poster])
 
   const formatFileSize = (bytes: number): string => {
     return `${(bytes / 1024 / 1024).toFixed(1)} МБ`
@@ -332,6 +380,31 @@ export default function UploadPage() {
                       Удалить
                     </button>
                   )}
+                </div>
+
+                {/* Обложка из первого кадра: видно до загрузки, что уйдёт в ленту */}
+                <div className="mt-4 flex items-center gap-3" data-testid="poster-block">
+                  {poster.status === 'ready' && poster.previewUrl ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={poster.previewUrl}
+                        alt="Обложка видео"
+                        className="h-24 rounded-xl object-cover"
+                        style={{ aspectRatio: '9 / 16' }}
+                      />
+                      <p className="text-xs text-white/40 max-w-[200px]">
+                        Обложка из кадра видео — её увидят зрители до начала
+                        воспроизведения
+                      </p>
+                    </>
+                  ) : poster.status === 'capturing' ? (
+                    <p className="text-xs text-white/35">Готовим обложку…</p>
+                  ) : poster.status === 'failed' ? (
+                    <p className="text-xs text-white/35">
+                      Обложку сделать не удалось — видео загрузится без неё
+                    </p>
+                  ) : null}
                 </div>
               </div>
             ) : (
