@@ -1,4 +1,4 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -13,6 +13,12 @@
     --text-primary: #ffffff;
     --text-secondary: rgba(255, 255, 255, 0.6);
     --text-tertiary: rgba(255, 255, 255, 0.3);
+
+    /* Self-hosted шрифты (пакеты @fontsource-variable): раньше эти переменные
+       подставлял next/font, но он тянул файлы с fonts.gstatic.com при каждой
+       холодной сборке. Теперь семейства приходят из CSS пакета, сеть не нужна. */
+    --font-manrope: 'Manrope Variable';
+    --font-dm-sans: 'DM Sans Variable';
   }
 
   * {
@@ -69,7 +75,7 @@
   /* Кнопка — мягкая, с градиентом */
   .fade-button {
     @apply bg-[var(--accent)] text-white font-semibold py-3 px-6 rounded-2xl transition-all duration-300;
-    font-family: 'Manrope', sans-serif;
+    font-family: var(--font-manrope), sans-serif;
   }
 
   .fade-button:hover {
@@ -95,7 +101,7 @@
   /* Инпут — минималистичный */
   .fade-input {
     @apply bg-[var(--surface-overlay)] text-white placeholder-[var(--text-tertiary)] py-3.5 px-5 rounded-2xl transition-all duration-300 focus:border-0;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
   }
 
   .fade-input:focus {
