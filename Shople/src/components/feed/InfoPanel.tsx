@@ -221,7 +221,7 @@ export default function InfoPanel({
     <div
       ref={panelRef}
       data-testid="info-panel"
-      className="flex flex-col gap-3 h-full w-full overflow-y-auto scrollbar-hide"
+      className="flex flex-col gap-3 h-full min-h-0 w-full"
     >
       {/* Автор */}
       {authorName && (
@@ -255,9 +255,11 @@ export default function InfoPanel({
         </div>
       )}
 
-      {/* Товары / Комментарии */}
-      <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40">
-        <div className="flex" role="tablist" aria-label="Товары и комментарии">
+      {/* Товары / Комментарии — тянется до низа экрана, скролл внутри.
+          Карточка автора фиксированной высоты, эта — забирает остаток
+          (flex-1 + min-h-0), иначе панель обрывалась на последней карточке. */}
+      <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40 flex flex-col flex-1 min-h-0">
+        <div className="flex shrink-0" role="tablist" aria-label="Товары и комментарии">
           <button
             id="tab-products"
             ref={productsTabRef}
@@ -299,11 +301,11 @@ export default function InfoPanel({
           role="tabpanel"
           aria-labelledby={`tab-${activeTab}`}
           tabIndex={0}
-          className="p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+          className="p-4 flex-1 min-h-0 flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
         >
           {activeTab === 'products' ? (
             products.length > 0 ? (
-              <div data-panel-scroll className="space-y-2 max-h-72 overflow-y-auto">
+      <div data-panel-scroll className="space-y-2 flex-1 min-h-0 overflow-y-auto scroll-thin">
                 {groupProductsByMarketplace(products).map((group) => (
                   <MarketplaceCloud key={group.marketplace ?? 'unknown'} group={group}>
                     {group.items.map((item) => (
@@ -328,8 +330,11 @@ export default function InfoPanel({
               <p className="text-white/40 text-sm">Товаров пока нет</p>
             )
           ) : (
-            <div className="space-y-3">
-              <div data-panel-scroll className="max-h-64 overflow-y-auto space-y-3">
+            <div className="flex flex-col flex-1 min-h-0 gap-3">
+              <div
+                data-panel-scroll
+                className="space-y-3 flex-1 min-h-0 overflow-y-auto scroll-thin"
+              >
                 {comments.length === 0 ? (
                   <p className="text-white/40 text-sm">
                     {commentsLoaded ? 'Комментариев пока нет' : 'Загрузка…'}
@@ -374,7 +379,8 @@ export default function InfoPanel({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-white/10">
+              {/* Поле ввода вне скролла: список листается, форма остаётся внизу */}
+              <div className="pt-2 border-t border-white/10 shrink-0">
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -416,14 +422,16 @@ export default function InfoPanel({
               </div>
             </div>
           )}
+
+          {/* Подсказка о комментариях — часть карточки, иначе под ней оставалась
+              полоска пустоты и панель казалась короче экрана */}
+          {commentCount > 0 && activeTab === 'products' && (
+            <p className="shrink-0 border-t border-white/10 px-3 py-2 text-[11px] text-white/30 text-center">
+              {pluralize(commentCount, PLURAL_FORMS.comments)} — открой вкладку
+            </p>
+          )}
         </div>
       </div>
-
-      {commentCount > 0 && activeTab === 'products' && (
-        <p className="text-[11px] text-white/30 text-center">
-          {pluralize(commentCount, PLURAL_FORMS.comments)} — открой вкладку
-        </p>
-      )}
     </div>
   )
 }

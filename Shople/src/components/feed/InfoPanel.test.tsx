@@ -116,6 +116,42 @@ describe('InfoPanel', () => {
     expect(cloud.getAttribute('data-marketplace')).toBe('unknown')
   })
 
+  it('панель товаров тянется до низа и скроллится внутри', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    const panel = screen.getByTestId('info-panel')
+    // Корень — колонка на всю высоту, без собственного скролла
+    expect(panel.className).toContain('h-full')
+    expect(panel.className).toContain('flex-col')
+    expect(panel.className).not.toContain('overflow-y-auto')
+
+    // Карточка «Товары/Комментарии» забирает остаток высоты
+    const tabCard = panel.querySelectorAll(':scope > div')[1] as HTMLElement
+    expect(tabCard.className).toContain('flex-1')
+    expect(tabCard.className).toContain('min-h-0')
+
+    // Скролл — внутри списка, с видимым тонким ползунком и без жёсткого max-h
+    const scroller = panel.querySelector('[data-panel-scroll]') as HTMLElement
+    expect(scroller.className).toContain('overflow-y-auto')
+    expect(scroller.className).toContain('scroll-thin')
+    expect(scroller.className).not.toContain('scrollbar-hide')
+    expect(scroller.className).not.toMatch(/max-h-/)
+
+    // Подсказка о комментариях — внутри карточки, иначе под ней остаётся
+    // полоска пустоты и панель кажется короче экрана
+    expect(panel.children).toHaveLength(2)
+  })
+
+  it('подсказка о комментариях лежит внутри карточки вкладок', () => {
+    render(<InfoPanel {...baseProps} commentCount={2} />)
+
+    const panel = screen.getByTestId('info-panel')
+    const tabCard = panel.querySelectorAll(':scope > div')[1] as HTMLElement
+
+    expect(panel.children).toHaveLength(2)
+    expect(tabCard.textContent).toContain('открой вкладку')
+  })
+
   it('рендерит внешний аватар напрямую, без next/image', () => {
     const avatar = 'https://lh3.googleusercontent.com/a/avatar-test'
     const { container } = render(<InfoPanel {...baseProps} authorAvatar={avatar} />)
