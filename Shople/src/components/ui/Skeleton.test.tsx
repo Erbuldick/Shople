@@ -29,6 +29,26 @@ describe('скелетоны страниц', () => {
     expect(screen.getByText('Загрузка ленты…')).toBeInTheDocument()
   })
 
+  it('лента повторяет раскладку сцены, а не центрирует блоки', () => {
+    const { container } = render(<FeedSkeleton />)
+    const root = container.firstElementChild as HTMLElement
+
+    // Фон как у FeedStage, а не [var(--background)]
+    expect(root.className).toContain('bg-black')
+    expect(root.className).not.toContain('justify-center')
+
+    // Экран телефона: на мобильном во весь экран, на десктопе рамка 9/16
+    const frame = root.querySelector('.animate-pulse') as HTMLElement
+    expect(frame.className).toContain('lg:h-[calc(100vh-2rem)]')
+    expect(frame.className).toContain('lg:aspect-[9/16]')
+
+    // Панель автора прижата к правому краю и имеет те же ширины
+    const panel = root.lastElementChild as HTMLElement
+    expect(panel.className).toContain('w-[320px]')
+    expect(panel.className).toContain('xl:w-[360px]')
+    expect(panel.className).toContain('mr-4')
+  })
+
   it('сетка видео рисует запрошенное число карточек', () => {
     const { container } = render(<VideoGridSkeleton count={6} />)
 
