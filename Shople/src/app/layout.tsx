@@ -40,6 +40,7 @@ export default async function RootLayout({
         name: currentUser.name,
         id: currentUser.id,
         username: currentUser.username,
+        avatarUrl: currentUser.avatarUrl,
       }
     }
   } catch (error) {

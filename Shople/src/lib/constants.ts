@@ -25,3 +25,12 @@ export const MAX_POSTER_SIZE_BYTES = Math.round(MAX_POSTER_SIZE_MB * 1024 * 1024
 export const POSTER_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 /** Ширина обложки в пикселях; высота — 16/9 от неё. */
 export const POSTER_WIDTH = 720
+
+/**
+ * Аватар профиля: квадрат 512 px, JPEG. В навигации он 32 px, в профиле 96 px —
+ * 512 хватает для retina и не раздувает вес.
+ */
+export const AVATAR_OUTPUT_SIZE = 512
+export const MAX_AVATAR_SIZE_MB = 2
+export const MAX_AVATAR_SIZE_BYTES = MAX_AVATAR_SIZE_MB * 1024 * 1024
+export const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const

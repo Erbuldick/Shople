@@ -6,7 +6,7 @@ import { PUBLIC_ITEMS, UPLOAD_ITEM, FOLLOWING_ITEM, getActiveHref, type NavItem 
 import { UserIcon, LoginIcon } from './icons'
 
 interface BottomBarProps {
-  user?: { name: string; id: string; username?: string | null }
+  user?: { name: string; id: string; username?: string | null; avatarUrl?: string | null }
 }
 
 export default function BottomBar({ user }: BottomBarProps) {
@@ -76,7 +76,20 @@ export default function BottomBar({ user }: BottomBarProps) {
           className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl"
         >
           <span className={profileActive ? 'text-[var(--accent)]' : 'text-white/40'}>
-            <ProfileIcon width={20} height={20} />
+            {user?.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={user.avatarUrl}
+                alt=""
+                width={22}
+                height={22}
+                className={`w-[22px] h-[22px] rounded-full object-cover bg-white/5 ${
+                  profileActive ? 'ring-2 ring-[var(--accent)]' : ''
+                }`}
+              />
+            ) : (
+              <ProfileIcon width={20} height={20} />
+            )}
           </span>
           <span
             className={`text-[10px] font-medium ${

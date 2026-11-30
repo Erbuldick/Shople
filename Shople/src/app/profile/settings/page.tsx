@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@/lib/supabase/client";
+import AvatarUploader from "@/components/profile/AvatarUploader";
 
 // ─── Типы ───────────────────────────────────────────────────────────
 interface NotificationSettings {
@@ -27,6 +28,7 @@ function ProfileSection({
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [bio, setBio] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<FormStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -45,7 +47,7 @@ function ProfileSection({
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("display_name, username, bio")
+        .select("display_name, username, bio, avatar_url")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -53,6 +55,7 @@ function ProfileSection({
       if (profile?.display_name) setDisplayName(profile.display_name);
       if (profile?.username) setUsername(profile.username);
       if (profile?.bio) setBio(profile.bio);
+      if (profile?.avatar_url) setAvatarUrl(profile.avatar_url);
     })();
     return () => {
       alive = false;
@@ -76,6 +79,10 @@ function ProfileSection({
   return (
     <div className="fade-card p-6 fade-up">
       <h2 className="text-xl text-white font-bold mb-6">Профиль</h2>
+
+      <div className="mb-6">
+        <AvatarUploader initialAvatarUrl={avatarUrl} displayName={displayName || "Профиль"} />
+      </div>
 
       <div className="space-y-5">
         {/* Отображаемое имя */}

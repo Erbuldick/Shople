@@ -7,7 +7,7 @@ import SkipLink from '@/components/ui/SkipLink'
 
 interface NavContainerProps {
   children: React.ReactNode
-  user: { name: string; id: string; username?: string | null } | null
+  user: { name: string; id: string; username?: string | null; avatarUrl?: string | null } | null
 }
 
 // Полноэкранные страницы-ленты: у них своя прокрутка,
