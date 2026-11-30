@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { VIDEO_CATEGORIES, type VideoCategory } from '@/lib/categories'
 import { mapVideoProducts } from '@/lib/video-mapping'
+import { failLoading } from './errors'
 
 export interface ExploreVideo {
   id: string
@@ -61,8 +62,8 @@ export async function fetchExploreData(): Promise<ExploreData> {
     .limit(200)
 
   if (error) {
-    console.error('fetchExploreData error:', error.message)
-    return EMPTY
+    // Каталог без результатов и сломанный каталог — не одно и то же
+    failLoading('explore', error)
   }
 
   const videos: ExploreVideo[] = []

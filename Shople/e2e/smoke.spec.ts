@@ -63,4 +63,18 @@ test.describe('Smoke: основные страницы', () => {
       expect(page.status()).toBe(200)
     }
   })
+
+  test('S8: пока данные не пришли, показывается скелетон, а не пустой экран', async ({ page }) => {
+    // Замедляем переход, чтобы состояние загрузки успело отрисоваться
+    await page.route('**/explore*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200))
+      await route.continue()
+    })
+
+    await page.goto('/')
+    await page.getByRole('link', { name: 'Поиск' }).click()
+
+    await expect(page.getByTestId('video-grid-skeleton')).toBeVisible()
+    await expect(page.getByLabel('Поиск видео или авторов')).toBeVisible({ timeout: 20_000 })
+  })
 })

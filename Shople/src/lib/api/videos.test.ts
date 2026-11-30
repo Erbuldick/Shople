@@ -24,6 +24,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { fetchFeedVideos, fetchFeedPage, FEED_CACHE_TAG } from './videos'
+import { DataLoadError } from './errors'
 
 const videoRow = {
   id: 'v1',
@@ -120,10 +121,11 @@ describe('fetchFeedVideos', () => {
     await expect(fetchFeedVideos()).resolves.toEqual([])
   })
 
-  it('возвращает пустой массив при ошибке выборки видео', async () => {
+  it('бросает ошибку загрузки при сбое выборки видео', async () => {
     setupAnon({ videosError: { message: 'boom' } })
 
-    await expect(fetchFeedVideos()).resolves.toEqual([])
+    // Раньше сбой превращался в пустую ленту и подгрузка отключалась навсегда
+    await expect(fetchFeedVideos()).rejects.toThrow(DataLoadError)
     expect(consoleError).toHaveBeenCalled()
   })
 

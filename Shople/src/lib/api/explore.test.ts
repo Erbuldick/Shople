@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { fetchExploreData } from './explore'
+import { DataLoadError } from './errors'
 
 const product = {
   id: 'p1',
@@ -53,15 +54,11 @@ describe('fetchExploreData', () => {
     })
   })
 
-  it('возвращает пустые данные при ошибке запроса', async () => {
+  it('бросает ошибку загрузки, а не отдаёт пустой каталог', async () => {
     const builder = createQueryMock({ data: null, error: { message: 'boom' } })
     mocks.createClient.mockResolvedValue({ from: vi.fn(() => builder) })
 
-    await expect(fetchExploreData()).resolves.toEqual({
-      videos: [],
-      products: [],
-      categories: [],
-    })
+    await expect(fetchExploreData()).rejects.toThrow(DataLoadError)
     expect(consoleError).toHaveBeenCalled()
   })
 

@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { fetchPublicVideo } from './video'
+import { DataLoadError } from './errors'
 
 const baseRow = {
   id: 'v1',
@@ -114,14 +115,15 @@ describe('fetchPublicVideo', () => {
     await expect(fetchPublicVideo('v1')).resolves.toBeNull()
   })
 
-  it('возвращает null при ошибке запроса', async () => {
+  it('бросает ошибку загрузки при сбое запроса', async () => {
     const videos = createQueryMock({ data: null, error: { message: 'boom' } })
     mocks.createClient.mockResolvedValue({
       from: vi.fn(() => videos),
       auth: createAuthMock(null),
     })
 
-    await expect(fetchPublicVideo('v1')).resolves.toBeNull()
+    // 404 отдаём только когда записи нет; сбой базы — это ошибка, а не «нет видео»
+    await expect(fetchPublicVideo('v1')).rejects.toThrow(DataLoadError)
   })
 
   it('возвращает null, если видео не найдено', async () => {

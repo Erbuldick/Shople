@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { failLoading } from './errors'
 
 export interface CreatorStats {
   totalViews: number
@@ -77,8 +78,7 @@ export async function fetchMyVideos(): Promise<MyVideo[]> {
     .order('created_at', { ascending: false })
 
   if (error) {
-    console.error('fetchMyVideos error:', error.message)
-    return []
+    failLoading('my-videos', error)
   }
 
   return (data || []) as MyVideo[]
@@ -109,8 +109,7 @@ export async function fetchSavedVideos(): Promise<SavedVideo[]> {
     .order('created_at', { ascending: false })
 
   if (error) {
-    console.error('fetchSavedVideos error:', error.message)
-    return []
+    failLoading('saved-videos', error)
   }
 
   return (data || [])

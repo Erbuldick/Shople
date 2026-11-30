@@ -1,27 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-
-const PUBLIC_ROUTES = ['/', '/login', '/register', '/trending', '/explore']
-const PROFILE_PREFIX = '/profile'
+import { isPublicPath } from '@/lib/public-paths'
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // Всегда пропускаем public-маршруты и статику
-  const isPublic = PUBLIC_ROUTES.some(r => pathname === r)
-    || pathname.startsWith('/_next')
-    || pathname.startsWith('/api')
-    || pathname.startsWith('/video')   // публичная страница видео — доступна всем
-    || pathname === '/favicon.ico'
-    || pathname === '/og-default.png'
-
-  if (isPublic) {
-    return NextResponse.next()
-  }
-
-  // Публичный профиль автора /profile/[id] — пропускаем
-  const profileMatch = pathname.match(/^\/profile\/([a-f0-9\-]+)$/)
-  if (profileMatch) {
+  // Публичные страницы и служебные файлы (robots, sitemap, статика) — без сессии
+  if (isPublicPath(pathname)) {
     return NextResponse.next()
   }
 

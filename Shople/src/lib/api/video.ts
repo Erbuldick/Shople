@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { mapVideoProducts } from '@/lib/video-mapping'
+import { failLoading } from './errors'
 
 export interface PublicVideoProduct {
   id: string
@@ -70,7 +71,12 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
     .eq('id', id)
     .maybeSingle()
 
-  if (error || !data) return null
+  if (error) {
+    // Сбой БД — не «видео не найдено»: 404 показываем только когда записи нет
+    failLoading('public-video', error)
+  }
+
+  if (!data) return null
 
   const { data: { user } } = await supabase.auth.getUser()
   const isOwn = !!user && user.id === data.creator_id
