@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import FollowButton from '@/components/social/FollowButton'
 import ProductCard from '@/components/product/ProductCard'
+import MarketplaceCloud from '@/components/product/MarketplaceCloud'
+import { groupProductsByMarketplace } from '@/lib/product-groups'
 import { trackEvent } from '@/lib/analytics'
 import {
   fetchComments,
@@ -302,25 +304,24 @@ export default function InfoPanel({
           {activeTab === 'products' ? (
             products.length > 0 ? (
               <div data-panel-scroll className="space-y-2 max-h-72 overflow-y-auto">
-                {products.length > 1 && (
-                  <p className="text-[11px] text-white/35">
-                    {pluralize(products.length, PLURAL_FORMS.products)} в видео
-                  </p>
-                )}
-                {products.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    title={item.title}
-                    price={item.price}
-                    imageUrl={item.imageUrl}
-                    deeplink={item.deeplink}
-                    affiliateUrl={item.affiliateUrl ?? null}
-                    marketplace={item.marketplace ?? null}
-                    productId={item.productId ?? null}
-                    videoId={videoId}
-                    onBuy={() => trackEvent(videoId, 'product_clicked', item.id)}
-                    showButton={true}
-                  />
+                {groupProductsByMarketplace(products).map((group) => (
+                  <MarketplaceCloud key={group.marketplace ?? 'unknown'} group={group}>
+                    {group.items.map((item) => (
+                      <ProductCard
+                        key={item.id}
+                        title={item.title}
+                        price={item.price}
+                        imageUrl={item.imageUrl}
+                        deeplink={item.deeplink}
+                        affiliateUrl={item.affiliateUrl ?? null}
+                        marketplace={item.marketplace ?? null}
+                        productId={item.productId ?? null}
+                        videoId={videoId}
+                        onBuy={() => trackEvent(videoId, 'product_clicked', item.id)}
+                        showButton={true}
+                      />
+                    ))}
+                  </MarketplaceCloud>
                 ))}
               </div>
             ) : (

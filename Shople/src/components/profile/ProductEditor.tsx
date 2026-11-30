@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
 import { isAllowedAffiliateUrl, isAllowedProductUrl } from '@/lib/url-guard'
+import { detectMarketplace, marketplaceLabel } from '@/lib/marketplace'
 import { MAX_PRODUCTS_PER_VIDEO } from '@/lib/constants'
 
 export interface EditorProduct {
@@ -489,6 +490,14 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
                   disabled={adding}
                   className="fade-input w-full"
                 />
+                {/* Маркетплейс не выбирается руками: он определяется по домену
+                    ссылки, иначе ключ каталога (marketplace, product_id) разойдётся
+                    с фактическим адресом товара */}
+                {addForm.url.trim() && isAllowedProductUrl(addForm.url.trim()) && (
+                  <p className="mt-1 text-[11px] text-white/35">
+                    {marketplaceLabel(detectMarketplace(addForm.url.trim()))} — определён по ссылке
+                  </p>
+                )}
               </div>
 
               <button

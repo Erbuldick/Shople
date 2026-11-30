@@ -68,6 +68,54 @@ describe('InfoPanel', () => {
     expect(screen.getByTestId('follow-button')).toBeInTheDocument()
   })
 
+  it('группирует товары по маркетплейсам в облачка', () => {
+    render(
+      <InfoPanel
+        {...baseProps}
+        products={[
+          { ...baseProps.products[0], id: 'p1', marketplace: 'ozon', title: 'Кроссовки Ozon' },
+          { ...baseProps.products[0], id: 'p2', marketplace: 'ozon', title: 'Куртка Ozon' },
+          {
+            ...baseProps.products[0],
+            id: 'p3',
+            marketplace: 'wb',
+            title: 'Шапка WB',
+            deeplink: 'https://wildberries.ru/catalog/3/detail.aspx',
+          },
+        ]}
+      />
+    )
+
+    const clouds = screen.getAllByTestId('marketplace-cloud')
+    expect(clouds).toHaveLength(2)
+    expect(clouds[0].textContent).toContain('Ozon')
+    expect(clouds[0].textContent).toContain('2')
+    expect(clouds[1].textContent).toContain('Wildberries')
+    expect(screen.getByText('Шапка WB')).toBeInTheDocument()
+  })
+
+  it('один товар — всё равно одно облачко, без общей подписи «в видео»', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    const clouds = screen.getAllByTestId('marketplace-cloud')
+    expect(clouds).toHaveLength(1)
+    expect(clouds[0].getAttribute('data-marketplace')).toBe('ozon')
+    expect(screen.queryByText(/в видео/i)).toBeNull()
+  })
+
+  it('товар без маркетплейса попадает в «Другой магазин»', () => {
+    render(
+      <InfoPanel
+        {...baseProps}
+        products={[{ ...baseProps.products[0], marketplace: null }]}
+      />
+    )
+
+    const cloud = screen.getByTestId('marketplace-cloud')
+    expect(cloud.textContent).toContain('Другой магазин')
+    expect(cloud.getAttribute('data-marketplace')).toBe('unknown')
+  })
+
   it('рендерит внешний аватар напрямую, без next/image', () => {
     const avatar = 'https://lh3.googleusercontent.com/a/avatar-test'
     const { container } = render(<InfoPanel {...baseProps} authorAvatar={avatar} />)

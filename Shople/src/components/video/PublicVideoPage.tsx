@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import HlsPlayer from '@/components/player/HlsPlayer'
 import ProductCard from '@/components/product/ProductCard'
+import MarketplaceCloud from '@/components/product/MarketplaceCloud'
+import { groupProductsByMarketplace } from '@/lib/product-groups'
 import SocialActions from '@/components/social/SocialActions'
 import FollowButton from '@/components/social/FollowButton'
 import EridBanner from '@/components/ui/EridBanner'
 import { useVideoReactions } from '@/hooks/useVideoReactions'
 import { useShareVideo } from '@/hooks/useShareVideo'
 import { trackEvent } from '@/lib/analytics'
-import { pluralize, PLURAL_FORMS } from '@/lib/plural'
 import type { PublicVideo } from '@/lib/api/video'
 
 export default function PublicVideoPage({ video }: { video: PublicVideo }) {
@@ -94,25 +95,24 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
 
             {video.products.length > 0 && (
               <div className="mb-6 space-y-2">
-                {video.products.length > 1 && (
-                  <p className="text-xs text-white/35">
-                    {pluralize(video.products.length, PLURAL_FORMS.products)} в этом видео
-                  </p>
-                )}
-                {video.products.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    title={item.title}
-                    price={item.price ?? ''}
-                    imageUrl={item.imageUrl ?? ''}
-                    deeplink={item.deeplink ?? '#'}
-                    affiliateUrl={item.affiliateUrl}
-                    marketplace={item.marketplace ?? null}
-                    productId={item.productId ?? null}
-                    videoId={video.id}
-                    onBuy={() => trackEvent(video.id, 'product_clicked', item.id)}
-                    showButton
-                  />
+                {groupProductsByMarketplace(video.products).map((group) => (
+                  <MarketplaceCloud key={group.marketplace ?? 'unknown'} group={group}>
+                    {group.items.map((item) => (
+                      <ProductCard
+                        key={item.id}
+                        title={item.title}
+                        price={item.price ?? ''}
+                        imageUrl={item.imageUrl ?? ''}
+                        deeplink={item.deeplink ?? '#'}
+                        affiliateUrl={item.affiliateUrl}
+                        marketplace={item.marketplace ?? null}
+                        productId={item.productId ?? null}
+                        videoId={video.id}
+                        onBuy={() => trackEvent(video.id, 'product_clicked', item.id)}
+                        showButton
+                      />
+                    ))}
+                  </MarketplaceCloud>
                 ))}
               </div>
             )}

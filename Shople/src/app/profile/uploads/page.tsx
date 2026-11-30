@@ -5,6 +5,7 @@ import { VIDEO_CATEGORIES } from '@/lib/categories'
 import Select from '@/components/ui/Select'
 import { detectMarketplace, marketplaceLabel } from '@/lib/marketplace'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
+import { isAllowedProductUrl } from '@/lib/url-guard'
 import { capturePoster } from '@/lib/poster'
 import { MAX_PRODUCTS_PER_VIDEO, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
@@ -494,6 +495,13 @@ export default function UploadPage() {
                       disabled={uploading}
                       aria-label={`Ссылка на товар ${index + 1}`}
                     />
+                    {/* Маркетплейс определяется по домену ссылки — показываем,
+                        чтобы автор знал, в какое облачко попадёт карточка */}
+                    {isAllowedProductUrl(item.url) && (
+                      <p className="text-[11px] text-white/35 -mt-1">
+                        {marketplaceLabel(detectMarketplace(item.url))} — определён по ссылке
+                      </p>
+                    )}
                     {products.length > 1 && (
                       <button
                         type="button"
