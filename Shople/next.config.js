@@ -49,6 +49,10 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Отдельная папка сборки для e2e (NEXT_DIST_DIR): раньше `npm run dev`
+  // и Playwright-сервер на другом порту писали в один `.next`, и смешанные
+  // артефакты давали `ENOENT … .next/server/pages/_document.js` во время работы.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   // Убирает предупреждение «multiple lockfiles» (в проекте есть и proxy/)
   outputFileTracingRoot: __dirname,
   // Компактная сборка: быстрее старт контейнера на Render

@@ -154,14 +154,23 @@ comments              -- Video comments
 ## 🧪 Development Scripts
 
 ```bash
-npm run dev          # Start dev server
+npm run dev          # Start dev server (http://localhost:3000)
+npm run dev:clean    # Same, but wipes .next first
 npm run build        # Production build
 npm run start        # Start production server
+npm run clean        # Remove .next and .next-e2e
 npm run lint         # ESLint
 npm run type-check   # TypeScript check
 npm test             # Unit tests (Vitest)
 npm run test:watch   # Unit tests in watch mode
+npm run test:e2e     # Playwright (own dev server on :3100, own .next-e2e)
 ```
+
+> **Не запускайте `npm run build` при работающем `npm run dev`.** Обе команды
+> пишут в `.next`, и смешанные артефакты дают ошибку вида
+> `ENOENT … .next/server/pages/_document.js`. Если это случилось: остановите
+> dev, выполните `npm run clean`, запустите `npm run dev` заново.
+> E2E от этого защищён: Playwright поднимает сервер с `NEXT_DIST_DIR=.next-e2e`.
 
 ## 📊 Database Schema
 
