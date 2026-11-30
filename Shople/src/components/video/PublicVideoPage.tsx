@@ -106,6 +106,7 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
                     price={item.price ?? ''}
                     imageUrl={item.imageUrl ?? ''}
                     deeplink={item.deeplink ?? '#'}
+                    affiliateUrl={item.affiliateUrl}
                     marketplace={item.marketplace ?? null}
                     productId={item.productId ?? null}
                     videoId={video.id}

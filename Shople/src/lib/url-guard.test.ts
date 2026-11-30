@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { isAllowedProductUrl, isAllowedProductHost } from './url-guard'
+import {
+  isAllowedAffiliateHost,
+  isAllowedAffiliateUrl,
+  isAllowedProductUrl,
+  isAllowedProductHost,
+} from './url-guard'
 
 describe('isAllowedProductHost', () => {
   it('разрешает корневые домены маркетплейсов', () => {
@@ -60,5 +65,49 @@ describe('isAllowedProductUrl', () => {
 
   it('обрезает пробелы по краям', () => {
     expect(isAllowedProductUrl('  https://ozon.ru/product/1/  ')).toBe(true)
+  })
+})
+
+describe('партнёрские ссылки Mobzio', () => {
+  it('разрешает домены провайдера и поддомены', () => {
+    expect(isAllowedAffiliateHost('mobz.site')).toBe(true)
+    expect(isAllowedAffiliateHost('brand.mobz.site')).toBe(true)
+    expect(isAllowedAffiliateHost('mobz.market')).toBe(true)
+    expect(isAllowedAffiliateHost('myshop.mobz.market')).toBe(true)
+  })
+
+  it('не допускает подделку суффиксом', () => {
+    expect(isAllowedAffiliateHost('mobz.site.evil.com')).toBe(false)
+    expect(isAllowedAffiliateHost('notmobz.site')).toBe(false)
+    expect(isAllowedAffiliateHost('mobz.site.ru')).toBe(false)
+  })
+
+  it('принимает https-ссылку из кабинета', () => {
+    expect(isAllowedAffiliateUrl('https://brand.mobz.site/abc123')).toBe(true)
+    expect(isAllowedAffiliateUrl('https://myshop.mobz.market/xYz')).toBe(true)
+    expect(isAllowedAffiliateUrl('  https://brand.mobz.site/abc123  ')).toBe(true)
+  })
+
+  it('отклоняет http: ссылку открывают в приложении маркетплейса', () => {
+    expect(isAllowedAffiliateUrl('http://brand.mobz.site/abc')).toBe(false)
+  })
+
+  it('отклоняет чужие домены и опасные схемы', () => {
+    expect(isAllowedAffiliateUrl('https://evil.com/x')).toBe(false)
+    expect(isAllowedAffiliateUrl('https://mobz.site.evil.com/x')).toBe(false)
+    expect(isAllowedAffiliateUrl('javascript:alert(1)')).toBe(false)
+    expect(isAllowedAffiliateUrl('data:text/html,x')).toBe(false)
+  })
+
+  it('отклоняет учётные данные в ссылке и пустые значения', () => {
+    expect(isAllowedAffiliateUrl('https://u:p@brand.mobz.site/x')).toBe(false)
+    expect(isAllowedAffiliateUrl('')).toBe(false)
+    expect(isAllowedAffiliateUrl(null)).toBe(false)
+    expect(isAllowedAffiliateUrl('   ')).toBe(false)
+  })
+
+  it('маркетплейсный allowlist не принимает Mobzio, и наоборот', () => {
+    expect(isAllowedProductUrl('https://brand.mobz.site/abc')).toBe(false)
+    expect(isAllowedAffiliateUrl('https://www.ozon.ru/product/1/')).toBe(false)
   })
 })

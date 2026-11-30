@@ -30,6 +30,8 @@ export interface RawVideoProductLink {
   display_title?: string | null
   display_price?: number | string | null
   display_image_url?: string | null
+  /** Партнёрская короткая ссылка (Mobzio) */
+  display_deeplink?: string | null
   products?: RawProductRow | RawProductRow[] | null
 }
 
@@ -47,6 +49,11 @@ export interface NormalizedProduct {
   priceValue: number | null
   imageUrl: string | null
   deeplink: string | null
+  /**
+   * Партнёрская короткая ссылка (Mobzio). Если задана — «Купить» ведёт по ней,
+   * а `deeplink` остаётся каноническим URL товара для аналитики и allowlist.
+   */
+  affiliateUrl: string | null
   marketplace: Marketplace | null
   marketplaceLabel: string
   productId: string | null
@@ -128,6 +135,8 @@ function normalize(link: RawVideoProductLink | null | undefined): NormalizedProd
   const overrideImage = (link?.display_image_url ?? '').trim()
   const imageUrl = overrideImage || row.image_url || null
 
+  const affiliateUrl = (link?.display_deeplink ?? '').trim() || null
+
   return {
     id: row.id,
     title,
@@ -137,6 +146,7 @@ function normalize(link: RawVideoProductLink | null | undefined): NormalizedProd
     priceValue,
     imageUrl,
     deeplink: row.deeplink ?? null,
+    affiliateUrl,
     marketplace,
     marketplaceLabel: label,
     productId,
@@ -165,6 +175,7 @@ export function toFeedProducts(
   price: string
   imageUrl: string
   deeplink: string
+  affiliateUrl?: string
   marketplace?: Marketplace
   productId?: string
 }> {
@@ -174,6 +185,7 @@ export function toFeedProducts(
     price: product.priceLabel,
     imageUrl: product.imageUrl ?? '',
     deeplink: product.deeplink ?? '#',
+    affiliateUrl: product.affiliateUrl ?? undefined,
     marketplace: product.marketplace ?? undefined,
     productId: product.productId ?? undefined,
   }))

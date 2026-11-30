@@ -138,4 +138,43 @@ describe('ProductCard', () => {
     expect(screen.queryByText('aliexpress')).toBeNull()
     expect(screen.getByTestId('product-price').textContent).toBe('100 ₽')
   })
+
+  it('партнёрская ссылка Mobzio приоритетнее канонической и без UTM', () => {
+    render(
+      <ProductCard
+        title="Лампа"
+        price="100 ₽"
+        imageUrl=""
+        deeplink="https://www.ozon.ru/product/1/"
+        affiliateUrl="https://brand.mobz.site/abc123"
+        marketplace="ozon"
+        productId="1"
+        videoId="video-1"
+        showButton
+      />
+    )
+
+    fireEvent.click(screen.getByLabelText('Купить'))
+
+    expect(openProductUrl).toHaveBeenCalledWith('https://brand.mobz.site/abc123')
+  })
+
+  it('без партнёрской ссылки ведёт по канонической', () => {
+    render(
+      <ProductCard
+        title="Лампа"
+        price="100 ₽"
+        imageUrl=""
+        deeplink="https://www.ozon.ru/product/1/"
+        affiliateUrl={null}
+        marketplace="ozon"
+        productId="1"
+        showButton
+      />
+    )
+
+    fireEvent.click(screen.getByLabelText('Купить'))
+
+    expect(openProductUrl).toHaveBeenCalledWith('https://www.ozon.ru/product/1/?utm_source=shople&utm_medium=video')
+  })
 })

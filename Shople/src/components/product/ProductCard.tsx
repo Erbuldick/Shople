@@ -10,6 +10,8 @@ interface ProductCardProps {
   price: string
   imageUrl: string
   deeplink?: string
+  /** Партнёрская короткая ссылка (Mobzio): приоритетнее `deeplink`. */
+  affiliateUrl?: string | null
   /** Для fallback-ссылки, если deeplink не задан */
   marketplace?: Marketplace | string | null
   productId?: string | null
@@ -25,12 +27,15 @@ interface ProductCardProps {
  * каталог → «Товар <маркетплейс>». Здесь только раскладка и фолбэки картинки.
  * Маркетплейс показываем меткой, если название его ещё не содержит —
  * иначе «Товар Ozon · Ozon» дублировался бы.
+ *
+ * Ссылка: партнёрская (Mobzio) → каноническая → собранная по маркетплейсу.
  */
 export default function ProductCard({
   title,
   price,
   imageUrl,
   deeplink = '#',
+  affiliateUrl = null,
   marketplace = null,
   productId = null,
   videoId,
@@ -49,7 +54,12 @@ export default function ProductCard({
     ? (marketplace as Marketplace)
     : null
 
-  const baseUrl = buildProductUrl({ deeplink, marketplace: resolvedMarketplace, productId })
+  const baseUrl = buildProductUrl({
+    deeplink,
+    affiliateUrl,
+    marketplace: resolvedMarketplace,
+    productId,
+  })
   const url = withAttribution(baseUrl, resolvedMarketplace, videoId)
   const hasLink = url !== '#'
 

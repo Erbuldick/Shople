@@ -23,6 +23,7 @@ export interface InfoPanelProduct {
   price: string
   imageUrl: string
   deeplink: string
+  affiliateUrl?: string | null
   marketplace?: Marketplace | null
   productId?: string | null
 }
@@ -313,6 +314,7 @@ export default function InfoPanel({
                     price={item.price}
                     imageUrl={item.imageUrl}
                     deeplink={item.deeplink}
+                    affiliateUrl={item.affiliateUrl ?? null}
                     marketplace={item.marketplace ?? null}
                     productId={item.productId ?? null}
                     videoId={videoId}

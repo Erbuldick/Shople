@@ -2,6 +2,38 @@ import { describe, it, expect } from 'vitest'
 import { buildProductUrl, withAttribution } from './deeplink'
 
 describe('buildProductUrl', () => {
+  it('партнёрская ссылка приоритетнее канонической', () => {
+    expect(
+      buildProductUrl({
+        affiliateUrl: 'https://brand.mobz.site/abc123',
+        deeplink: 'https://www.ozon.ru/product/naushniki-123/',
+        marketplace: 'ozon',
+        productId: '123',
+      })
+    ).toBe('https://brand.mobz.site/abc123')
+  })
+
+  it('без партнёрской ссылки работает каноническая', () => {
+    expect(
+      buildProductUrl({
+        affiliateUrl: null,
+        deeplink: 'https://www.ozon.ru/product/1/',
+        marketplace: 'ozon',
+        productId: '1',
+      })
+    ).toBe('https://www.ozon.ru/product/1/')
+  })
+
+  it('пустая и неполная партнёрская ссылка игнорируется', () => {
+    expect(
+      buildProductUrl({ affiliateUrl: '   ', marketplace: 'wb', productId: '1' })
+    ).toBe('https://www.wildberries.ru/catalog/1/detail.aspx')
+
+    expect(
+      buildProductUrl({ affiliateUrl: 'brand.mobz.site/x', marketplace: 'wb', productId: '1' })
+    ).toBe('https://www.wildberries.ru/catalog/1/detail.aspx')
+  })
+
   it('использует ссылку автора, если она задана', () => {
     expect(
       buildProductUrl({
@@ -68,6 +100,11 @@ describe('withAttribution', () => {
   it('не трогает чужие домены (партнёрские редиректы)', () => {
     const original = 'https://partner.example.com/go?to=wb'
     expect(withAttribution(original, 'wb')).toBe(original)
+  })
+
+  it('не добавляет UTM к ссылке Mobzio', () => {
+    const original = 'https://brand.mobz.site/abc123'
+    expect(withAttribution(original, 'ozon', 'video-1')).toBe(original)
   })
 
   it('возвращает "#" без изменений', () => {

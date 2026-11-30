@@ -25,17 +25,25 @@ function defaultProductUrl(marketplace: Marketplace, productId: string): string 
 
 export interface ProductLinkInput {
   deeplink?: string | null
+  /** Партнёрская короткая ссылка (Mobzio) — приоритетнее канонической. */
+  affiliateUrl?: string | null
   marketplace?: Marketplace | null
   productId?: string | null
 }
 
 /**
  * Итоговая ссылка на товар:
- * 1) ссылка автора (может быть партнёрской),
- * 2) иначе — построенная по маркетплейсу и id,
- * 3) иначе — '#'.
+ * 1) партнёрская короткая ссылка (если автор её задал),
+ * 2) ссылка автора / канонический URL товара,
+ * 3) иначе — построенная по маркетплейсу и id,
+ * 4) иначе — '#'.
  */
 export function buildProductUrl(product: ProductLinkInput): string {
+  const affiliate = product.affiliateUrl?.trim()
+  if (affiliate && affiliate !== '#' && affiliate.startsWith('https://')) {
+    return affiliate
+  }
+
   const own = product.deeplink?.trim()
 
   if (own && own !== '#' && own.startsWith('http')) {

@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import ProductEditor from './ProductEditor'
 
@@ -81,6 +81,7 @@ describe('ProductEditor', () => {
       title: 'Лампа для рассады',
       price: '2990',
       imageUrl: 'https://cdn.example.com/lamp.jpg',
+      affiliateUrl: '',
     })
   })
 
@@ -152,6 +153,42 @@ describe('ProductEditor', () => {
     await waitFor(() =>
       expect(screen.getByText(/не привязан ни один товар/i)).toBeTruthy()
     )
+  })
+
+  it('сохраняет партнёрскую ссылку Mobzio', async () => {
+    const withAffiliate = [{ ...products[0], affiliateUrl: '' }]
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ products: withAffiliate }))
+      .mockResolvedValueOnce(jsonResponse({ product: {} }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+
+    const field = await screen.findByLabelText('Партнёрская ссылка (Mobzio)')
+    fireEvent.change(field, { target: { value: 'https://brand.mobz.site/abc123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(JSON.parse(String(init.body)).affiliateUrl).toBe('https://brand.mobz.site/abc123')
+  })
+
+  it('не отправляет партнёрскую ссылку с чужого домена', async () => {
+    const withAffiliate = [{ ...products[0], affiliateUrl: '' }]
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ products: withAffiliate }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ProductEditor videoId="video-1" />)
+
+    const field = await screen.findByLabelText('Партнёрская ссылка (Mobzio)')
+    fireEvent.change(field, { target: { value: 'https://evil.com/x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    expect(screen.getByRole('alert').textContent).toMatch(/mobz\.site/)
+    // PATCH не ушёл: только первичный GET
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('сбой загрузки показывает «Повторить», повтор перезапрашивает', async () => {

@@ -34,6 +34,7 @@ export async function GET(
       display_title,
       display_price,
       display_image_url,
+      display_deeplink,
       products (id, title, price, image_url, deeplink, marketplace, product_id)
     `)
     .eq('video_id', videoId)
@@ -50,6 +51,8 @@ export async function GET(
       title: product.titleForEditor,
       price: product.priceValue,
       imageUrl: product.imageUrl,
+      /** Партнёрская короткая ссылка (Mobzio) */
+      affiliateUrl: product.affiliateUrl ?? '',
       displayTitle: product.title,
       marketplace: product.marketplace,
       marketplaceLabel: product.marketplaceLabel,

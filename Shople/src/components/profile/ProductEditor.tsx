@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { MAX_PRODUCT_TITLE_LENGTH, isAllowedImageUrl } from '@/lib/product-input'
+import { isAllowedAffiliateUrl } from '@/lib/url-guard'
 
 export interface EditorProduct {
   id: string
@@ -11,6 +12,8 @@ export interface EditorProduct {
   displayTitle: string
   marketplaceLabel: string
   productId: string | null
+  /** Партнёрская короткая ссылка (Mobzio), пустая строка — не задана. */
+  affiliateUrl?: string
 }
 
 interface ProductEditorProps {
@@ -23,6 +26,7 @@ interface RowState {
   title: string
   price: string
   imageUrl: string
+  affiliateUrl: string
   saving: boolean
   saved: boolean
   confirmDelete: boolean
@@ -67,6 +71,7 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
               title: product.title,
               price: product.price !== null ? String(product.price) : '',
               imageUrl: product.imageUrl ?? '',
+              affiliateUrl: product.affiliateUrl ?? '',
               saving: false,
               saved: false,
               confirmDelete: false,
@@ -99,6 +104,13 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
         return
       }
 
+      if (row.affiliateUrl.trim() && !isAllowedAffiliateUrl(row.affiliateUrl.trim())) {
+        patchRow(product.id, {
+          error: 'Партнёрская ссылка должна быть https на домене mobz.site или mobz.market',
+        })
+        return
+      }
+
       patchRow(product.id, { saving: true, error: null, saved: false })
 
       try {
@@ -113,6 +125,8 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
               title: row.title.trim(),
               price: row.price.trim(),
               imageUrl: row.imageUrl.trim(),
+              // Пустая строка — явный сброс партнёрской ссылки
+              affiliateUrl: row.affiliateUrl.trim(),
             }),
           }
         )
@@ -292,6 +306,30 @@ export default function ProductEditor({ videoId, onChanged }: ProductEditorProps
                     className="fade-input w-full"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor={`product-affiliate-${product.id}`}
+                  className="block text-xs text-white/40 mb-1"
+                >
+                  Партнёрская ссылка (Mobzio)
+                </label>
+                <input
+                  id={`product-affiliate-${product.id}`}
+                  type="url"
+                  value={row.affiliateUrl}
+                  onChange={(e) =>
+                    patchRow(product.id, { affiliateUrl: e.target.value, saved: false, error: null })
+                  }
+                  placeholder="https://brand.mobz.site/…"
+                  disabled={row.saving}
+                  className="fade-input w-full"
+                />
+                <p className="mt-1 text-[11px] text-white/25">
+                  Ссылка из кабинета Mobzio. Если заполнена, «Купить» ведёт по ней,
+                  а исходная ссылка маркетплейса остаётся для аналитики.
+                </p>
               </div>
 
               <div className="flex items-center gap-2">

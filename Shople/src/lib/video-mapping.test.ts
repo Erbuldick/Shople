@@ -147,6 +147,25 @@ describe('оверрайды презентации товара', () => {
     expect(item.marketplace).toBeNull()
     expect(item.marketplaceLabel).toBe('')
   })
+
+  it('партнёрская ссылка берётся из связи и переживает пустую строку', () => {
+    const [withLink] = mapVideoProducts([
+      { position: 0, display_deeplink: 'https://brand.mobz.site/abc', products: product },
+    ])
+    expect(withLink.affiliateUrl).toBe('https://brand.mobz.site/abc')
+
+    const [without] = mapVideoProducts([
+      { position: 0, display_deeplink: '   ', products: product },
+    ])
+    expect(without.affiliateUrl).toBeNull()
+  })
+
+  it('toFeedProducts прокидывает партнёрскую ссылку', () => {
+    const [item] = toFeedProducts([
+      { position: 0, display_deeplink: 'https://brand.mobz.site/abc', products: product },
+    ])
+    expect(item.affiliateUrl).toBe('https://brand.mobz.site/abc')
+  })
 })
 
 describe('toFeedProducts', () => {

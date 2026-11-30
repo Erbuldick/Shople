@@ -10,6 +10,8 @@ export interface PublicVideoProduct {
   priceValue: number | null
   imageUrl: string | null
   deeplink: string | null
+  /** Партнёрская короткая ссылка (Mobzio). */
+  affiliateUrl: string | null
   marketplace: string | null
   productId: string | null
 }
@@ -65,6 +67,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
         display_title,
         display_price,
         display_image_url,
+        display_deeplink,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -107,6 +110,7 @@ export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> 
     priceValue: p.priceValue,
     imageUrl: p.imageUrl,
     deeplink: p.deeplink,
+    affiliateUrl: p.affiliateUrl,
     marketplace: p.marketplace,
     productId: p.productId,
   }))

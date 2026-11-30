@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 /**
@@ -139,6 +139,41 @@ describe('PATCH /api/videos/[id]/products/[productId]', () => {
 
     const json = await res.json()
     expect(json.product).toMatchObject({ videoId: 'video-1', productId: '00000000-0000-0000-0000-000000000001' })
+  })
+
+  it('сохраняет партнёрскую ссылку Mobzio', async () => {
+    const res = await PATCH(
+      req('PATCH', { affiliateUrl: 'https://brand.mobz.site/abc123' }),
+      { params }
+    )
+
+    expect(res.status).toBe(200)
+    expect(state.lastPatch?.display_deeplink).toBe('https://brand.mobz.site/abc123')
+  })
+
+  it('пустая строка сбрасывает партнёрскую ссылку', async () => {
+    await PATCH(req('PATCH', { affiliateUrl: '' }), { params })
+    expect(state.lastPatch?.display_deeplink).toBeNull()
+  })
+
+  it('не присланная партнёрская ссылка не затирается', async () => {
+    await PATCH(req('PATCH', { title: 'Лампа' }), { params })
+    expect(state.lastPatch).not.toHaveProperty('display_deeplink')
+  })
+
+  it('партнёрская ссылка на чужом домене → 400 без записи', async () => {
+    const res = await PATCH(
+      req('PATCH', { affiliateUrl: 'https://mobz.site.evil.com/x' }),
+      { params }
+    )
+
+    expect(res.status).toBe(400)
+    expect(state.lastPatch).toBeNull()
+  })
+
+  it('партнёрская ссылка по http → 400', async () => {
+    const res = await PATCH(req('PATCH', { affiliateUrl: 'http://brand.mobz.site/x' }), { params })
+    expect(res.status).toBe(400)
   })
 
   it('пустые поля сбрасывают оверрайд в null', async () => {

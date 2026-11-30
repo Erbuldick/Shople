@@ -1,4 +1,4 @@
-import { unstable_cache } from 'next/cache'
+﻿import { unstable_cache } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAnonClient } from '@/lib/supabase/anon'
 import { getCurrentUserId } from '@/lib/auth/current-user'
@@ -58,6 +58,7 @@ async function fetchFeedBase(
         display_title,
         display_price,
         display_image_url,
+        display_deeplink,
         products (
           id,
           title,

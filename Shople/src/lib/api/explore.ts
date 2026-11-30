@@ -21,6 +21,8 @@ export interface ExploreProduct {
   price: string | null
   imageUrl: string | null
   deeplink: string | null
+  /** Партнёрская короткая ссылка (Mobzio). */
+  affiliateUrl: string | null
   marketplace: string | null
   productId: string | null
 }
@@ -54,6 +56,7 @@ export async function fetchExploreData(): Promise<ExploreData> {
         display_title,
         display_price,
         display_image_url,
+        display_deeplink,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -95,6 +98,7 @@ export async function fetchExploreData(): Promise<ExploreData> {
           price: product.priceLabel || null,
           imageUrl: product.imageUrl,
           deeplink: product.deeplink,
+          affiliateUrl: product.affiliateUrl,
           marketplace: product.marketplace,
           productId: product.productId,
         })

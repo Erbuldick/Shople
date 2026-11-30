@@ -159,6 +159,7 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                     {(() => {
                       const url = buildProductUrl({
                         deeplink: product.deeplink,
+                        affiliateUrl: product.affiliateUrl,
                         marketplace: product.marketplace as any,
                         productId: product.productId,
                       })

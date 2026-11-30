@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+﻿import { createClient } from '@/lib/supabase/server'
 import { toFeedProducts } from '@/lib/video-mapping'
 import { failLoading } from './errors'
 import { fetchVideoStatsWith } from './stats'
@@ -58,6 +58,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
         display_title,
         display_price,
         display_image_url,
+        display_deeplink,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
