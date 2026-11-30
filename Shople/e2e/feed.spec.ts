@@ -135,20 +135,25 @@ test.describe('Лента', () => {
     await expect(page.locator('body')).not.toContainText('Internal Server Error')
   })
 
-  test('E7: страница видео открывается и содержит OG-теги', async ({ page }) => {
-    await page.goto('/')
+  test('E7: страница видео открывается и содержит OG-теги', async ({ page, request }) => {
+    // В ленте ссылок на /video/ нет (шаринг — кнопкой), поэтому берём id
+    // из sitemap: он и есть список опубликованных видео. Раньше тест
+    // искал ссылку в ленте и скипался всегда — покрытия не было вовсе.
+    const sitemap = await request.get('/sitemap.xml')
+    const body = await sitemap.text()
+    const videoId = body.match(/\/video\/([0-9a-f-]{36})/)?.[1]
 
-    // Ссылок на /video/ в ленте может не быть (шаринг — кнопка) — честно скипаем
-    test.skip((await page.locator('a[href^="/video/"]').count()) === 0, 'В ленте нет ссылок на страницу видео')
-
-    const href = await page.locator('a[href^="/video/"]').first().getAttribute('href')
+    test.skip(!videoId, 'В карте сайта нет опубликованных видео')
 
     // domcontentloaded (не networkidle): видео грузится долго, а теги доступны сразу.
     // Первый заход на dev-сервере компилирует страницу — даём запас.
     test.setTimeout(120_000)
-    await page.goto(href!, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await page.goto(`/video/${videoId}`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'video.other', { timeout: 30_000 })
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1, { timeout: 30_000 })
+    // Машинная разметка появилась в спеке 0023
+    await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1)
   })
 })
 

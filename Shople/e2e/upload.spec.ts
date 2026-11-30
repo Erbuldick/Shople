@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { hasCreds, login } from './helpers/auth'
 
 /**
  * Сквозной сценарий загрузки видео.
@@ -10,20 +11,9 @@ import { test, expect, type Page } from '@playwright/test'
  *
  * Тест создаёт и сразу удаляет черновик — данных не остаётся.
  */
-const EMAIL = process.env.E2E_EMAIL
-const PASSWORD = process.env.E2E_PASSWORD
-const hasCreds = Boolean(EMAIL && PASSWORD)
 
 /** Заголовок, который браузер не примет за видео, но сервер примет по MIME. */
 const FAKE_MP4 = Buffer.from('00000020ftypisomisomiso2avc1mp41', 'utf8')
-
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.fill('#email', EMAIL!)
-  await page.fill('#password', PASSWORD!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 })
-}
 
 test.describe('Загрузка видео', () => {
   test.skip(!hasCreds, 'нет E2E_EMAIL / E2E_PASSWORD')

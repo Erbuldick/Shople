@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { E2E_EMAIL as EMAIL, E2E_PASSWORD as PASSWORD, hasCreds, login } from './helpers/auth'
 
 /**
  * Сквозные сценарии авторизованного пользователя.
@@ -7,18 +8,6 @@ import { test, expect, type Page } from '@playwright/test'
  * (локально — в `.env.local`, в CI — в secrets). Без них тесты пропускаются,
  * чтобы не падать на окружении без данных.
  */
-const EMAIL = process.env.E2E_EMAIL
-const PASSWORD = process.env.E2E_PASSWORD
-
-const hasCreds = Boolean(EMAIL && PASSWORD)
-
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.fill('#email', EMAIL!)
-  await page.fill('#password', PASSWORD!)
-  await page.getByRole('button', { name: 'Войти' }).click()
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 })
-}
 
 /**
  * Открывает ленту и дожидается гидратации React.
