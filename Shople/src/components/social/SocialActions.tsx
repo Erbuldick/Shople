@@ -152,6 +152,7 @@ export default function SocialActions({
       {/* Like */}
       <ActionButton
         active={liked}
+        pressed={liked}
         count={likeCountState}
         onClick={handleLike}
         ariaLabel="Нравится"
@@ -173,6 +174,7 @@ export default function SocialActions({
       {/* Save */}
       <ActionButton
         active={saved}
+        pressed={saved}
         count={saveCount}
         onClick={handleSave}
         ariaLabel="Сохранить"
@@ -226,6 +228,7 @@ export default function SocialActions({
 
 function ActionButton({
   active,
+  pressed,
   children,
   count,
   onClick,
@@ -233,6 +236,8 @@ function ActionButton({
   disabled = false,
 }: {
   active: boolean
+  /** Переключатель: `undefined` — обычная кнопка, иначе `aria-pressed`. */
+  pressed?: boolean
   children: React.ReactNode
   count: number
   onClick: () => void
@@ -243,8 +248,9 @@ function ActionButton({
     <button
       onClick={onClick}
       disabled={disabled}
-      className="flex flex-col items-center gap-1.5 group disabled:cursor-default"
+      className="flex flex-col items-center gap-1.5 group disabled:cursor-default rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
       aria-label={ariaLabel}
+      aria-pressed={pressed}
     >
       <div
         className={`
@@ -256,6 +262,7 @@ function ActionButton({
         }
         ${disabled ? 'opacity-60' : ''}
       `}
+        aria-hidden="true"
       >
         {children}
       </div>
@@ -264,6 +271,7 @@ function ActionButton({
         text-xs font-medium
         ${active ? 'text-[var(--accent)]' : 'text-white/60'}
       `}
+        aria-hidden="true"
       >
         {count > 0 ? count.toLocaleString('ru-RU') : '—'}
       </span>
