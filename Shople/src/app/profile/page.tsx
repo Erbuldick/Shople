@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchCreatorStats, fetchLatestVideos } from "@/lib/api/creator";
+import { fetchProductClicks, type ProductClicksStats } from "@/lib/api/analytics";
+import ProductClicksCard from "@/components/profile/ProductClicksCard";
 import { categoryLabel } from "@/lib/categories";
 import VideoThumb from "@/components/profile/VideoThumb";
 
@@ -21,7 +23,12 @@ function formatNumber(n: number): string {
 }
 
 export default async function ProfileDashboard() {
-  const [stats, latest] = await Promise.all([fetchCreatorStats(), fetchLatestVideos(3)]);
+  const [stats, latest, productClicks] = await Promise.all([
+    fetchCreatorStats(),
+    fetchLatestVideos(3),
+    // Разбивка по товарам не должна ронять весь дашборд: ошибка — мягкая подсказка
+    fetchProductClicks(30).catch((): ProductClicksStats | null => null),
+  ]);
 
   const cards = [
     { label: "Просмотры", value: formatNumber(stats.totalViews), accent: "from-[var(--accent)] to-blue-500" },
@@ -48,6 +55,11 @@ export default async function ProfileDashboard() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Переходы по товарам: какой товар реально приводит зрителей в магазин */}
+      <div className="mb-10">
+        <ProductClicksCard stats={productClicks} />
       </div>
 
       {/* Последние видео */}
