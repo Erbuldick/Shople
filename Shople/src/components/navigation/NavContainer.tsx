@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import AppSidebar from './AppSidebar'
 import BottomBar from './BottomBar'
+import SkipLink from '@/components/ui/SkipLink'
 
 interface NavContainerProps {
   children: React.ReactNode
@@ -28,12 +29,17 @@ export default function NavContainer({ children, user }: NavContainerProps) {
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
+      <SkipLink />
+
       <div className="flex min-h-screen">
         {/* Единственная боковая панель (desktop) */}
         <AppSidebar user={user} onLogout={handleLogout} />
 
         <main
-          className={`flex-1 min-w-0 lg:pb-0 lg:pl-3 ${isFeed ? 'pb-0' : 'pb-16'}`}
+          id="main-content"
+          // Приёмник skip-link: без tabIndex фокус на элемент не переедет
+          tabIndex={-1}
+          className={`flex-1 min-w-0 lg:pb-0 lg:pl-3 scroll-mt-4 focus:outline-none ${isFeed ? 'pb-0' : 'pb-16'}`}
         >
           {children}
         </main>

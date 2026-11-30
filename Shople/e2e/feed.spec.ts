@@ -22,6 +22,22 @@ async function clickUntil(page: import('@playwright/test').Page, action: () => P
  * если лента пуста — тесты помечаются skip, а не падают.
  */
 test.describe('Лента', () => {
+  test('E0: ориентир main один, skip-link фокусируется первым', async ({ page }) => {
+    await page.goto('/')
+    await page.waitForLoadState('domcontentloaded')
+
+    // Второй <main> ломал навигацию по ориентирам для скринридеров
+    await expect(page.locator('main')).toHaveCount(1)
+    await expect(page.locator('#main-content')).toHaveCount(1)
+
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('skip-link')).toBeFocused()
+
+    // Enter ведёт к содержимому, а не перезагружает страницу
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/#main-content$/)
+  })
+
   test('E1: экран ленты рендерит видео и счётчик просмотров', async ({ page }) => {
     await page.goto('/')
     const hasFeed = await page.locator('video').first().isVisible().catch(() => false)
@@ -238,5 +254,38 @@ test.describe('Фиксированная панель', () => {
 
     // Либо перелистнулось, либо видео одно — оба варианта валидны
     expect(after).toBeGreaterThanOrEqual(before)
+  })
+
+  test('F5: вкладки панели переключаются стрелками', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
+
+    const productsTab = page.getByRole('tab', { name: 'Товары' }).first()
+    const commentsTab = page.getByRole('tab', { name: 'Комментарии' }).first()
+
+    test.skip((await productsTab.count()) === 0, 'Панель вкладок не отрисована (лента пуста)')
+
+    await expect(page.getByRole('tablist', { name: 'Товары и комментарии' }).first()).toBeVisible()
+
+    await productsTab.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(commentsTab).toHaveAttribute('aria-selected', 'true')
+    // Фокус переехал вместе с выбором
+    await expect(commentsTab).toBeFocused()
+
+    await page.keyboard.press('ArrowLeft')
+    await expect(productsTab).toHaveAttribute('aria-selected', 'true')
+    await expect(productsTab).toBeFocused()
+  })
+
+  test('F6: лайк объявляет состояние через aria-pressed', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/', { waitUntil: 'networkidle', timeout: 60_000 })
+
+    const like = page.getByRole('button', { name: 'Нравится' }).first()
+    test.skip((await like.count()) === 0, 'Лента пуста')
+
+    // Тумблер обязан отдавать состояние, иначе оно известно только по цвету
+    await expect(like).toHaveAttribute('aria-pressed', /true|false/)
   })
 })

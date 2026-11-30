@@ -120,6 +120,54 @@ describe('InfoPanel', () => {
     expect(onTabChange).toHaveBeenCalledWith('comments')
   })
 
+  it('объединяет вкладки в tablist и связывает с панелью', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    expect(screen.getByRole('tablist', { name: 'Товары и комментарии' })).toBeInTheDocument()
+
+    const products = screen.getByRole('tab', { name: 'Товары' })
+    const comments = screen.getByRole('tab', { name: 'Комментарии' })
+    const panel = screen.getByRole('tabpanel')
+
+    expect(products).toHaveAttribute('aria-controls', 'info-tab-panel')
+    expect(products).toHaveAttribute('aria-selected', 'true')
+    expect(panel).toHaveAttribute('id', 'info-tab-panel')
+    expect(panel).toHaveAttribute('aria-labelledby', 'tab-products')
+
+    // Фокус табом попадает только в активную вкладку
+    expect(products).toHaveAttribute('tabindex', '0')
+    expect(comments).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('переключает вкладки стрелками', () => {
+    const onTabChange = vi.fn()
+    render(<InfoPanel {...baseProps} onTabChange={onTabChange} />)
+
+    const products = screen.getByRole('tab', { name: 'Товары' })
+    products.focus()
+
+    fireEvent.keyDown(products, { key: 'ArrowRight' })
+    expect(onTabChange).toHaveBeenCalledWith('comments')
+
+    // Обратное направление и края
+    fireEvent.keyDown(products, { key: 'ArrowLeft' })
+    expect(onTabChange).toHaveBeenLastCalledWith('comments')
+
+    fireEvent.keyDown(products, { key: 'Home' })
+    expect(onTabChange).toHaveBeenLastCalledWith('products')
+
+    fireEvent.keyDown(products, { key: 'End' })
+    expect(onTabChange).toHaveBeenLastCalledWith('comments')
+  })
+
+  it('не перехватывает обычные клавиши', () => {
+    const onTabChange = vi.fn()
+    render(<InfoPanel {...baseProps} onTabChange={onTabChange} />)
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Товары' }), { key: 'Enter' })
+    expect(onTabChange).not.toHaveBeenCalled()
+  })
+
   it('загружает комментарии при открытии вкладки и сообщает счётчик', async () => {
     mocks.fetchComments.mockResolvedValue([
       { id: 'c1', text: 'первый', user_id: 'u2', profiles: { display_name: 'Боря' } },

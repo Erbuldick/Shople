@@ -84,6 +84,8 @@ export default function InfoPanel({
   // Защита от гонки: ответ по старому видео не должен перезаписать новое
   const currentVideoRef = useRef(videoId)
   const panelRef = useRef<HTMLDivElement>(null)
+  const productsTabRef = useRef<HTMLButtonElement>(null)
+  const commentsTabRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     currentVideoRef.current = videoId
@@ -180,6 +182,38 @@ export default function InfoPanel({
     [videoId, comments.length, onCommentCountChange]
   )
 
+  /**
+   * Клавиатура вкладок: `←`/`→` переключают, `Home`/`End` — к краям.
+   * Так работает паттерн ARIA Tabs; без этого вкладки доступны только мышью.
+   */
+  const handleTabKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>, current: InfoTab) => {
+      const target = event.currentTarget
+      // Стрелки в поле ввода комментария обрабатываются полем, а не вкладками
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+
+      const next: InfoTab | null =
+        event.key === 'ArrowRight' || event.key === 'ArrowLeft'
+          ? current === 'products'
+            ? 'comments'
+            : 'products'
+          : event.key === 'Home'
+            ? 'products'
+            : event.key === 'End'
+              ? 'comments'
+              : null
+
+      if (!next) return
+
+      event.preventDefault()
+      onTabChange(next)
+      // Фокус переезжает на выбранную вкладку, иначе он остаётся на скрытой
+      const ref = next === 'products' ? productsTabRef : commentsTabRef
+      ref.current?.focus()
+    },
+    [onTabChange]
+  )
+
   return (
     <div
       ref={panelRef}
@@ -220,34 +254,50 @@ export default function InfoPanel({
 
       {/* Товары / Комментарии */}
       <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40">
-        <div className="flex">
+        <div className="flex" role="tablist" aria-label="Товары и комментарии">
           <button
+            id="tab-products"
+            ref={productsTabRef}
             onClick={() => onTabChange('products')}
-            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            onKeyDown={(event) => handleTabKeyDown(event, 'products')}
+            className={`flex-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${
               activeTab === 'products'
                 ? 'bg-white/10 text-white'
                 : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
             }`}
             aria-selected={activeTab === 'products'}
+            aria-controls="info-tab-panel"
+            tabIndex={activeTab === 'products' ? 0 : -1}
             role="tab"
           >
             Товары
           </button>
           <button
+            id="tab-comments"
+            ref={commentsTabRef}
             onClick={() => onTabChange('comments')}
-            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            onKeyDown={(event) => handleTabKeyDown(event, 'comments')}
+            className={`flex-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${
               activeTab === 'comments'
                 ? 'bg-white/10 text-white'
                 : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
             }`}
             aria-selected={activeTab === 'comments'}
+            aria-controls="info-tab-panel"
+            tabIndex={activeTab === 'comments' ? 0 : -1}
             role="tab"
           >
             Комментарии
           </button>
         </div>
 
-        <div className="p-4">
+        <div
+          id="info-tab-panel"
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
+          className="p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+        >
           {activeTab === 'products' ? (
             products.length > 0 ? (
               <div data-panel-scroll className="space-y-2 max-h-72 overflow-y-auto">

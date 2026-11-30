@@ -172,3 +172,19 @@
   /* При смене видео панель не должна мигать: контент меняется без анимации
      прозрачности — иначе карточки товаров «вспыхивают» при листании. */
 }
+
+/*
+ * Пользователь попросил систему «меньше движения» — убираем анимации
+ * и плавную прокрутку. Лента при этом остаётся рабочей: смена слайдов
+ * происходит мгновенно.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

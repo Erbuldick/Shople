@@ -126,4 +126,61 @@ describe('ActionRail', () => {
     expect(onPrev).toHaveBeenCalled()
     expect(onNext).toHaveBeenCalled()
   })
+
+  it('сообщает состояние переключателей через aria-pressed', () => {
+    const { rerender } = render(<ActionRail {...baseProps} />)
+
+    expect(screen.getByLabelText('Нравится')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText('Сохранить')).toHaveAttribute('aria-pressed', 'false')
+
+    rerender(<ActionRail {...baseProps} isLiked isSaved />)
+
+    expect(screen.getByLabelText('Нравится')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Сохранить')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('обычные кнопки не объявляются переключателями', () => {
+    render(<ActionRail {...baseProps} />)
+
+    // aria-pressed есть только у лайка и сохранения
+    expect(screen.getByLabelText('Поделиться')).not.toHaveAttribute('aria-pressed')
+    expect(screen.getByLabelText('Пожаловаться')).not.toHaveAttribute('aria-pressed')
+    expect(screen.getByLabelText('Комментарии')).not.toHaveAttribute('aria-pressed')
+  })
+
+  it('озвучивает изменение лайка в живом регионе', () => {
+    const { rerender } = render(<ActionRail {...baseProps} />)
+    const live = screen.getByTestId('rail-announcement')
+
+    // При монтировании регион молчит
+    expect(live).toHaveTextContent('')
+
+    rerender(<ActionRail {...baseProps} isLiked />)
+    expect(live).toHaveTextContent('Добавлено в избранное')
+
+    rerender(<ActionRail {...baseProps} isLiked={false} />)
+    expect(live).toHaveTextContent('Убрано из избранного')
+  })
+
+  it('озвучивает сохранение и звук', () => {
+    const { rerender } = render(<ActionRail {...baseProps} />)
+
+    rerender(<ActionRail {...baseProps} isSaved />)
+    expect(screen.getByTestId('rail-announcement')).toHaveTextContent('Сохранено')
+
+    rerender(<ActionRail {...baseProps} isSaved muted />)
+    expect(screen.getByTestId('rail-announcement')).toHaveTextContent('Звук выключен')
+  })
+
+  it('скрывает декоративные иконки и счётчики от скринридера', () => {
+    const { container } = render(<ActionRail {...baseProps} />)
+
+    const icons = container.querySelectorAll('button > span[aria-hidden="true"]')
+    expect(icons.length).toBeGreaterThan(0)
+
+    // Счётчик дублировал бы цифру из aria-label «Нравится»
+    const counters = Array.from(container.querySelectorAll('button > span[aria-hidden="true"]'))
+      .filter((node) => node.textContent === '12')
+    expect(counters.length).toBeGreaterThan(0)
+  })
 })

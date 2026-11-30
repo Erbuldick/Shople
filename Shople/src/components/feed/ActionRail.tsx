@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 interface ActionRailProps {
   videoId: string
@@ -49,11 +49,41 @@ export default function ActionRail({
   canPrev = false,
   canNext = false,
 }: ActionRailProps) {
+  /**
+   * Озвучивание результата действия.
+   *
+   * Кнопка-переключатель сообщает состояние через `aria-pressed`, но сам факт
+   * «лайк поставлен» скринридер не прочитает: меняется только цвет. Живой
+   * регион добавляет короткую фразу, и только при реальном изменении —
+   * при монтировании и листании он молчит.
+   */
+  const [announcement, setAnnouncement] = useState('')
+  const previous = useRef({ isLiked, isSaved, muted })
+
+  useEffect(() => {
+    const before = previous.current
+    let message = ''
+
+    if (before.isLiked !== isLiked) {
+      message = isLiked ? 'Добавлено в избранное' : 'Убрано из избранного'
+    } else if (before.isSaved !== isSaved) {
+      message = isSaved ? 'Сохранено' : 'Удалено из сохранённых'
+    } else if (before.muted !== muted) {
+      message = muted ? 'Звук выключен' : 'Звук включён'
+    }
+
+    previous.current = { isLiked, isSaved, muted }
+    if (message) setAnnouncement(message)
+  }, [isLiked, isSaved, muted])
+
   return (
     <div
       data-testid="action-rail"
       className="flex flex-col items-center justify-between h-full py-2"
     >
+      <p role="status" aria-live="polite" className="sr-only" data-testid="rail-announcement">
+        {announcement}
+      </p>
       {/* Верх: звук */}
       <div data-testid="rail-top" className="flex flex-col items-center">
         <RailButton
@@ -70,7 +100,7 @@ export default function ActionRail({
         <RailButton
           onClick={() => onLike?.(videoId, !isLiked)}
           ariaLabel="Нравится"
-          active={isLiked}
+          pressed={isLiked}
           count={likeCount}
         >
           <LikeIcon filled={isLiked} />
@@ -87,7 +117,7 @@ export default function ActionRail({
         <RailButton
           onClick={() => onSave?.(videoId, !isSaved)}
           ariaLabel="Сохранить"
-          active={isSaved}
+          pressed={isSaved}
           count={saveCount}
         >
           <SaveIcon filled={isSaved} />
@@ -132,6 +162,7 @@ function RailButton({
   ariaLabel,
   title,
   count,
+  pressed,
   active = false,
   disabled = false,
 }: {
@@ -140,28 +171,37 @@ function RailButton({
   ariaLabel: string
   title?: string
   count?: number
+  /** Переключатель: `undefined` — обычная кнопка, иначе `aria-pressed`. */
+  pressed?: boolean
   active?: boolean
   disabled?: boolean
 }) {
+  const isActive = pressed ?? active
+
   return (
     <button
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-pressed={pressed}
       title={title}
-      className="flex flex-col items-center gap-1.5 group disabled:opacity-25 disabled:cursor-not-allowed"
+      className="flex flex-col items-center gap-1.5 group disabled:opacity-25 disabled:cursor-not-allowed rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
     >
       <span
         className={`w-14 h-14 flex items-center justify-center rounded-full transition-all duration-200 ${
-          active
+          isActive
             ? 'bg-[var(--accent)] text-white'
             : 'bg-white/10 text-white/60 group-hover:bg-white/20 group-hover:text-white'
         }`}
+        aria-hidden="true"
       >
         {children}
       </span>
       {count !== undefined && (
-        <span className={`text-xs font-medium ${active ? 'text-[var(--accent)]' : 'text-white/60'}`}>
+        <span
+          className={`text-xs font-medium ${isActive ? 'text-[var(--accent)]' : 'text-white/60'}`}
+          aria-hidden="true"
+        >
           {count > 0 ? count.toLocaleString('ru-RU') : '—'}
         </span>
       )}

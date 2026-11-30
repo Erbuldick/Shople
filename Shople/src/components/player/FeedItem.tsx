@@ -140,6 +140,7 @@ export default function FeedItem(props: FeedItemProps) {
         {products.length > 0 && (
           <button
             onClick={() => setMobilePanel(mobilePanel === 'products' ? null : 'products')}
+            aria-expanded={mobilePanel === 'products'}
             className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
           >
             🛍️ Товары {products.length > 1 ? `(${products.length})` : ''}
@@ -147,6 +148,7 @@ export default function FeedItem(props: FeedItemProps) {
         )}
         <button
           onClick={openComments}
+          aria-expanded={mobilePanel === 'comments'}
           className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
         >
           💬 Комментарии {commentCount > 0 ? `(${commentCount})` : ''}
