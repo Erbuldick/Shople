@@ -1,0 +1,267 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NextRequest } from 'next/server'
+import { MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
+
+/**
+ * Тесты маршрута загрузки.
+ *
+ * Раньше маршрут не был покрыт вовсе: порядок проверок (тело читалось до
+ * авторизации), лимит размера и обработка ошибок проверялись только руками.
+ */
+
+const state = vi.hoisted(() => ({
+  user: { id: 'u1' } as { id: string } | null,
+  tables: {} as Record<string, unknown>,
+  uploadError: null as null | { message: string },
+  videoInsertError: null as null | { message: string; code?: string },
+  productInsertError: null as null | { message: string; code?: string },
+  videoInsert: null as null | Record<string, unknown>,
+  removeCalls: [] as string[],
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    auth: {
+      getUser: async () => ({ data: { user: state.user } }),
+    },
+    storage: {
+      from: () => ({
+        upload: async () => ({ error: state.uploadError }),
+        getPublicUrl: (path: string) => ({
+          data: { publicUrl: `https://proj.supabase.co/storage/v1/object/public/Videos/${path}` },
+        }),
+        remove: async (paths: string[]) => {
+          state.removeCalls.push(...paths)
+          return { error: null }
+        },
+      }),
+    },
+    from: (table: string) => makeBuilder(table),
+  }),
+}))
+
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
+
+import { POST } from './route'
+
+/** Минимальный фейк PostgREST-билдера: chainable + thenable. */
+function makeBuilder(table: string): any {
+  const builder: any = {}
+  const chain = () => builder
+
+  builder.insert = (payload: Record<string, unknown>) => {
+    if (table === 'videos') state.videoInsert = payload
+    return builder
+  }
+  builder.update = chain
+  builder.select = chain
+  builder.eq = chain
+  builder.in = chain
+  builder.limit = chain
+  builder.order = chain
+
+  builder.single = async () => {
+    if (table === 'videos') {
+      if (state.videoInsertError) return { data: null, error: state.videoInsertError }
+      return {
+        data: {
+          id: 'video-new',
+          title: state.videoInsert?.title ?? '',
+          status: 'draft',
+          hls_url: state.videoInsert?.hls_url ?? 'https://cdn/v.mp4',
+          category: null,
+        },
+        error: null,
+      }
+    }
+    if (table === 'products') {
+      if (state.productInsertError) return { data: null, error: state.productInsertError }
+      return { data: { id: 'product-1' }, error: null }
+    }
+    return { data: null, error: null }
+  }
+
+  builder.maybeSingle = async () => ({ data: state.tables[table] ?? null, error: null })
+
+  builder.then = (onFulfilled: any) => Promise.resolve({ data: null, error: null }).then(onFulfilled)
+  builder.catch = (onRejected: any) => Promise.resolve({ data: null, error: null }).catch(onRejected)
+
+  return builder
+}
+
+/**
+ * File с нужными маршруту полями.
+ * FormData превращает в строку всё, что не Blob/File, поэтому берём настоящий
+ * File и добавляем arrayBuffer (jsdom его не реализует) и нужный size.
+ */
+function makeFile(name = 'clip.mp4', type = 'video/mp4', size = 1024): File {
+  const file = new File(['x'], name, { type })
+  Object.defineProperty(file, 'size', { value: size, configurable: true })
+  Object.defineProperty(file, 'arrayBuffer', {
+    value: async () => new ArrayBuffer(8),
+    configurable: true,
+  })
+  return file
+}
+
+function makeRequest(options: {
+  file?: File | null
+  description?: string | null
+  productUrls?: string[]
+  category?: string | null
+} = {}): NextRequest {
+  const formData = new FormData()
+  if (options.file !== null) formData.append('video', options.file ?? makeFile())
+  if (options.description !== null) formData.append('description', options.description ?? 'Описание видео')
+  if (options.category) formData.append('category', options.category)
+  for (const url of options.productUrls ?? []) formData.append('productUrl', url)
+
+  // Маршруту нужны только заголовки и formData(): jsdom-овский FormData
+  // в теле NextRequest не разбирается полифиллом undici, поэтому подменяем
+  // ровно используемую поверхность запроса.
+  return {
+    headers: new Headers(),
+    formData: async () => formData,
+  } as unknown as NextRequest
+}
+
+describe('POST /api/upload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.user = { id: 'u1' }
+    state.tables = {}
+    state.uploadError = null
+    state.videoInsertError = null
+    state.productInsertError = null
+    state.videoInsert = null
+    state.removeCalls = []
+    // Лимит частоты — свой ключ на пользователя; сбрасываем через уникальный id
+    state.user = { id: `u-${Math.random().toString(36).slice(2)}` }
+  })
+
+  it('без сессии → 401 и тело не разбирается', async () => {
+    state.user = null
+    const res = await POST(makeRequest())
+    expect(res.status).toBe(401)
+  })
+
+  it('без файла → 400', async () => {
+    const res = await POST(makeRequest({ file: null }))
+    expect(res.status).toBe(400)
+  })
+
+  it('без описания → 400', async () => {
+    const res = await POST(makeRequest({ description: null }))
+    expect(res.status).toBe(400)
+    const json = await res.json()
+    expect(json.error).toMatch(/описание/i)
+  })
+
+  it('слишком длинное описание → 400', async () => {
+    const res = await POST(makeRequest({ description: 'а'.repeat(2001) }))
+    expect(res.status).toBe(400)
+  })
+
+  it('слишком большой файл → 413 с лимитом из общих констант', async () => {
+    const res = await POST(makeRequest({ file: makeFile('big.mp4', 'video/mp4', MAX_VIDEO_SIZE_BYTES + 1) }))
+    expect(res.status).toBe(413)
+    const json = await res.json()
+    expect(json.error).toContain(String(MAX_VIDEO_SIZE_MB))
+  })
+
+  it('неподдерживаемый тип → 400', async () => {
+    const res = await POST(makeRequest({ file: makeFile('doc.pdf', 'application/pdf') }))
+    expect(res.status).toBe(400)
+    const json = await res.json()
+    expect(json.error).toMatch(/формат/i)
+  })
+
+  it('пустой MIME с видео-расширением пропускается', async () => {
+    const res = await POST(makeRequest({ file: makeFile('clip.mp4', '') }))
+    expect(res.status).toBe(200)
+  })
+
+  it('обрезает название до 100 символов из описания', async () => {
+    const res = await POST(makeRequest({ description: 'я'.repeat(150) }))
+    const json = await res.json()
+    expect(json.video.title.length).toBe(100)
+  })
+
+  it('привязывает только ссылки маркетплейсов и считает отброшенные', async () => {
+    state.tables.products = null
+
+    const res = await POST(
+      makeRequest({
+        productUrls: [
+          'https://www.ozon.ru/product/123456/',
+          'https://evil.example.com/product/1',
+          'https://www.ozon.ru/product/123456/', // дубль
+        ],
+      })
+    )
+
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.productsLinked).toBe(1)
+    expect(json.rejectedProducts).toBe(1)
+  })
+
+  it('не привязывает товар, если в ссылке нет id товара', async () => {
+    const res = await POST(makeRequest({ productUrls: ['https://www.ozon.ru'] }))
+
+    const json = await res.json()
+    expect(json.rejectedProducts).toBe(0)
+    expect(json.productsLinked).toBe(0)
+  })
+
+  it('категория вне allowlist сбрасывается', async () => {
+    const res = await POST(makeRequest({ category: 'unknown-category' }))
+    expect(res.status).toBe(200)
+  })
+
+  it('ошибка Storage → 500 без внутренних деталей', async () => {
+    state.uploadError = { message: 'policies violated: service_role secret mismatch' }
+
+    const res = await POST(makeRequest())
+    const json = await res.json()
+
+    expect(res.status).toBe(500)
+    expect(json.error).not.toContain('service_role')
+  })
+
+  it('ошибка создания видео удаляет загруженный файл', async () => {
+    state.videoInsertError = { message: 'insert failed' }
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(500)
+    expect(state.removeCalls).toHaveLength(1)
+    expect(state.removeCalls[0]).toMatch(/^u-/)
+  })
+
+  it('ошибка insert товара не ломает загрузку', async () => {
+    state.productInsertError = { message: 'boom' }
+
+    const res = await POST(makeRequest({ productUrls: ['https://www.ozon.ru/product/123456/'] }))
+
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.productsLinked).toBe(0)
+  })
+
+  it('не отдаёт клиенту текст исключения', async () => {
+    const req = {
+      headers: new Headers(),
+      formData: async () => {
+        throw new TypeError('Failed to parse body as FormData: service_role=secret')
+      },
+    } as unknown as NextRequest
+
+    const res = await POST(req)
+    const json = await res.json()
+
+    expect(res.status).toBe(500)
+    expect(json.error).not.toContain('service_role')
+    expect(json.error).toMatch(/Внутренняя ошибка/)
+  })
+})

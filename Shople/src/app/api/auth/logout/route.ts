@@ -34,5 +34,7 @@ export async function POST(req: NextRequest) {
 
   // Редирект на текущий origin (а не на хардкод localhost):
   // на проде NEXT_PUBLIC_SITE_URL может быть не задан.
-  return NextResponse.redirect(new URL('/login', req.url))
+  // 303 (See Other), а не дефолтный 307: выход идёт обычным POST-ом из формы,
+  // а 307 сохраняет метод — браузер повторял POST на /login и получал 405.
+  return NextResponse.redirect(new URL('/login', req.url), 303)
 }

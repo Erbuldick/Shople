@@ -3,10 +3,11 @@
 import HlsPlayer from './HlsPlayer'
 import SocialActions from '@/components/social/SocialActions'
 import InfoPanel, { type InfoTab } from '@/components/feed/InfoPanel'
-import { trackEvent } from '@/lib/analytics'
-import { likeVideo, saveVideo } from '@/lib/api/social'
-import { useRef, useState, useCallback } from 'react'
-import { createBrowserClient } from '@/lib/supabase/client'
+import { useVideoReactions } from '@/hooks/useVideoReactions'
+import { useShareVideo } from '@/hooks/useShareVideo'
+import { registerView } from '@/lib/api/views'
+import { plural, PLURAL_FORMS } from '@/lib/plural'
+import { useEffect, useState } from 'react'
 import type { FeedItemData } from '@/types'
 
 interface FeedItemProps extends FeedItemData {
@@ -52,99 +53,36 @@ export default function FeedItem(props: FeedItemProps) {
     authorName,
     authorUsername,
     authorAvatar,
-    title,
     description,
     viewCount,
     thumbnailUrl,
     products = [],
-    likeCount: initialLikes = 0,
-    saveCount: initialSaves = 0,
     commentCount: initialComments = 0,
-    isLiked: initialLiked = false,
-    isSaved: initialSaved = false,
+    likeCount,
+    saveCount,
+    isLiked,
+    isSaved,
   } = props
 
   const [mobilePanel, setMobilePanel] = useState<InfoTab | null>(null)
-  const [likeCount, setLikeCount] = useState(initialLikes)
-  const [saveCount, setSaveCount] = useState(initialSaves)
-  const [liked, setLiked] = useState(initialLiked)
-  const [saved, setSaved] = useState(initialSaved)
   const [commentCount, setCommentCount] = useState(initialComments)
 
-  const likePendingRef = useRef(false)
-  const savePendingRef = useRef(false)
+  const { liked, saved, likeCount: likes, saveCount: saves, toggleLike, toggleSave } =
+    useVideoReactions({ id: videoId, likeCount, saveCount, isLiked, isSaved })
 
-  const requireAuth = useCallback(async (): Promise<boolean> => {
-    const supabase = createBrowserClient()
-    const {
-      data: { user },
-    } = (await supabase?.auth.getUser()) || { data: { user: null } }
-    if (!user) {
-      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`
-      return false
-    }
-    return true
-  }, [])
+  const { share } = useShareVideo()
 
-  const handleLike = useCallback(
-    async (id: string) => {
-      if (likePendingRef.current) return
-      likePendingRef.current = true
+  // Просмотр учитывается один раз за сессию и только для активного слайда.
+  // Раньше `registerView` не вызывался вообще — счётчик просмотров не рос.
+  useEffect(() => {
+    if (!isActive) return
+    void registerView(videoId)
+  }, [isActive, videoId])
 
-      if (!(await requireAuth())) {
-        likePendingRef.current = false
-        return
-      }
-
-      try {
-        const result = await likeVideo(id)
-        setLiked(result.liked)
-        setLikeCount(result.count)
-        if (result.liked) trackEvent(id, 'video_liked')
-      } catch (err) {
-        console.error('Like error:', err instanceof Error ? err.message : err)
-      } finally {
-        likePendingRef.current = false
-      }
-    },
-    [requireAuth]
-  )
-
-  const handleSave = useCallback(
-    async (id: string) => {
-      if (savePendingRef.current) return
-      savePendingRef.current = true
-
-      if (!(await requireAuth())) {
-        savePendingRef.current = false
-        return
-      }
-
-      try {
-        const result = await saveVideo(id)
-        setSaved(result.saved)
-        setSaveCount(result.count)
-        if (result.saved) trackEvent(id, 'video_saved')
-      } catch (err) {
-        console.error('Save error:', err instanceof Error ? err.message : err)
-      } finally {
-        savePendingRef.current = false
-      }
-    },
-    [requireAuth]
-  )
-
-  const handleShare = useCallback(
-    (id: string) => {
-      trackEvent(id, 'video_shared')
-      if (typeof navigator !== 'undefined' && navigator.share) {
-        navigator
-          .share({ title: description || 'Shople', url: `${window.location.origin}/video/${id}` })
-          .catch(() => {})
-      }
-    },
-    [description]
-  )
+  const openComments = () => {
+    onCommentsRequest?.()
+    setMobilePanel((prev) => (prev === 'comments' ? null : 'comments'))
+  }
 
   return (
     <div className="relative w-full h-full bg-black overflow-hidden">
@@ -153,6 +91,7 @@ export default function FeedItem(props: FeedItemProps) {
         <HlsPlayer
           hlsUrl={hlsUrl}
           isActive={isActive}
+          preload={isActive ? 'auto' : 'metadata'}
           onPlay={onVisible}
           onPause={onHidden}
           muted={muted}
@@ -169,7 +108,7 @@ export default function FeedItem(props: FeedItemProps) {
           {description || authorName || ''}
         </p>
         <p className="text-white/60 text-xs mt-1">
-          {(viewCount ?? 0).toLocaleString('ru-RU')} просмотров
+          {(viewCount ?? 0).toLocaleString('ru-RU')} {plural(viewCount ?? 0, PLURAL_FORMS.views)}
         </p>
       </div>
 
@@ -177,16 +116,17 @@ export default function FeedItem(props: FeedItemProps) {
       <div className="lg:hidden absolute right-1.5 bottom-24 z-20 scale-[0.8] origin-bottom-right">
         <SocialActions
           videoId={videoId}
-          likeCount={likeCount}
+          likeCount={likes}
           commentCount={commentCount}
-          saveCount={saveCount}
+          saveCount={saves}
           isLiked={liked}
           isSaved={saved}
           muted={muted}
           onToggleMute={() => onMutedChange?.(!muted)}
-          onLike={handleLike}
-          onSave={handleSave}
-          onShare={handleShare}
+          onLike={() => void toggleLike()}
+          onSave={() => void toggleSave()}
+          onShare={(id) => void share(id, description ?? undefined)}
+          onComments={openComments}
           onReport={onReport}
           onPrev={onPrev}
           onNext={onNext}
@@ -206,10 +146,7 @@ export default function FeedItem(props: FeedItemProps) {
           </button>
         )}
         <button
-          onClick={() => {
-            onCommentsRequest?.()
-            setMobilePanel(mobilePanel === 'comments' ? null : 'comments')
-          }}
+          onClick={openComments}
           className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
         >
           💬 Комментарии {commentCount > 0 ? `(${commentCount})` : ''}

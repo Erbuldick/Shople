@@ -68,15 +68,16 @@ export async function PATCH(
     .eq('id', id)
     .eq('creator_id', user.id)
     .select('id, title, description, category')
-    .single()
+    .maybeSingle()
 
   if (error) {
     logAndSanitize(error, 'bad_request', 'video-update')
     return NextResponse.json({ error: publicError('bad_request') }, { status: 400 })
   }
 
+  // RLS + фильтр по creator_id: пустой ответ = видео нет или оно чужое
   if (!data) {
-    return NextResponse.json({ error: 'Видео не найдено' }, { status: 404 })
+    return NextResponse.json({ error: publicError('not_found') }, { status: 404 })
   }
 
   revalidateTag('feed')

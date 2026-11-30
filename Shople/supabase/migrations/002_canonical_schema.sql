@@ -47,9 +47,17 @@ begin
   end if;
 end $$;
 
--- email больше не обязателен (живёт в auth.users)
-alter table public.profiles
-  alter column email drop not null;
+-- email больше не обязателен (живёт в auth.users).
+-- Колонки может уже не быть: миграция 018 удаляет её совсем.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'email'
+  ) then
+    alter table public.profiles alter column email drop not null;
+  end if;
+end $$;
 
 -- -----------------------------------------------------
 -- 3. videos — добавить vdohide_video_id

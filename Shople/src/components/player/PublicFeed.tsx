@@ -32,7 +32,7 @@ export default function PublicFeed({ items, nextOffset = null, sort = 'recent' }
             <p className="text-sm text-white/30 mt-1">Будьте первым, кто загрузит видео</p>
           </div>
           <button
-            onClick={() => router.push('/login')}
+            onClick={() => router.push('/profile/uploads')}
             className="inline-block px-6 py-2.5 bg-[var(--accent)] text-white text-sm font-medium rounded-xl hover:opacity-90 transition-opacity mt-4"
           >
             📤 Загрузить видео

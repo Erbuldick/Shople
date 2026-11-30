@@ -113,4 +113,41 @@ describe('SocialActions', () => {
 
     expect(onReport).toHaveBeenCalledWith('v1')
   })
+
+  it('открывает комментарии через onComments', () => {
+    const onComments = vi.fn()
+    render(<SocialActions videoId="v1" onComments={onComments} />)
+
+    fireEvent.click(screen.getByLabelText('Комментарии'))
+
+    expect(onComments).toHaveBeenCalledWith('v1')
+  })
+
+  it('без onComments кнопка комментариев неактивна', () => {
+    render(<SocialActions videoId="v1" />)
+    expect(screen.getByLabelText('Комментарии')).toBeDisabled()
+  })
+
+  it('подхватывает данные родителя, а не живёт своим состоянием', () => {
+    const { rerender } = render(<SocialActions videoId="v1" isLiked={false} likeCount={10} />)
+
+    fireEvent.click(screen.getByLabelText('Нравится'))
+    expect(screen.getByText('11')).toBeInTheDocument()
+
+    // Сервер подтвердил лайк — родитель прислал те же значения
+    rerender(<SocialActions videoId="v1" isLiked likeCount={11} />)
+    expect(screen.getByText('11')).toBeInTheDocument()
+
+    // Ошибка сервера — родитель откатил, кнопка обязана это показать
+    rerender(<SocialActions videoId="v1" isLiked={false} likeCount={10} />)
+    expect(screen.getByText('10')).toBeInTheDocument()
+  })
+
+  it('при смене видео берёт новые счётчики и состояния', () => {
+    const { rerender } = render(<SocialActions videoId="v1" isLiked likeCount={5} />)
+
+    rerender(<SocialActions videoId="v2" isLiked={false} likeCount={7} isSaved />)
+
+    expect(screen.getByText('7')).toBeInTheDocument()
+  })
 })

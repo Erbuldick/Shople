@@ -20,7 +20,7 @@
 
 **Проблема.** Email в публично читаемой таблице профилей — утечка PII при RLS `SELECT using (true)`.
 
-**Решение.** Email живёт только в `auth.users`. Профиль содержит публичные поля: `display_name`, `avatar_url`, `bio`. Колонка `email` в `profiles` переведена в nullable (миграция аддитивная, данные не потеряны).
+**Решение.** Email живёт только в `auth.users`. Профиль содержит публичные поля: `display_name`, `avatar_url`, `bio`. Колонка `email` в `profiles` сначала переведена в nullable (миграция 002), а затем удалена совсем (миграция 018): grant `select` для `anon` + политика `using (true)` отдавали адреса через PostgREST.
 
 **Следствия.** `RegisterForm` больше не передаёт email в профиль (профиль создаёт триггер). Email для UI берётся из `supabase.auth.getUser()`. Тип `Profile` не содержит `email`.
 

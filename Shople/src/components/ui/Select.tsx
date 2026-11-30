@@ -44,7 +44,9 @@ export default function Select({
     setHighlighted(-1)
   }, [])
 
-  // Закрытие по клику вне и по Escape
+  // Закрытие по клику вне и по Escape.
+  // Escape, нажатый при фокусе на кнопке, перехватывает onKeyDown и гасит
+  // всплытие — иначе он же закрывал модалку с несохранёнными правками.
   useEffect(() => {
     if (!open) return
 
@@ -110,6 +112,11 @@ export default function Select({
     } else if (e.key === 'Enter') {
       e.preventDefault()
       pick(highlighted)
+    } else if (e.key === 'Escape') {
+      // stopPropagation: иначе Escape закрыл бы и модалку с несохранёнными правками
+      e.preventDefault()
+      e.stopPropagation()
+      close()
     } else if (e.key === 'Tab') {
       close()
     }

@@ -93,4 +93,26 @@ describe('ProductCard', () => {
     render(<ProductCard title="Товар" price="100 ₽" imageUrl="" deeplink="#" />)
     expect(screen.getByText('🛍️')).toBeTruthy()
   })
+
+  it('не анимирует появление картинки — при листании нет вспышки', () => {
+    const { container } = render(
+      <ProductCard
+        title="Товар"
+        price="100 ₽"
+        imageUrl="https://cdn.example.com/product.jpg"
+        deeplink="#"
+      />
+    )
+
+    const image = container.querySelector('img')
+    expect(image).not.toBeNull()
+    // Раньше картинка стартовала с opacity: 0 и пульсирующим скелетоном:
+    // при каждом листании карточка «мигала».
+    expect(image?.className).not.toContain('opacity-0')
+    expect(container.querySelector('.animate-pulse')).toBeNull()
+    // Внешние картинки товаров идут напрямую: next/image падал на
+    // незнакомых доменах маркетплейсов («Invalid src prop»).
+    expect(image?.getAttribute('src')).toBe('https://cdn.example.com/product.jpg')
+    expect(image?.getAttribute('srcset')).toBeNull()
+  })
 })

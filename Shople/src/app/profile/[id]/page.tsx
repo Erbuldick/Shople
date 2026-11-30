@@ -1,8 +1,15 @@
 import { createClient } from '@/lib/supabase/server'
+import { fetchIsFollowing } from '@/lib/api/follows-server'
 import { notFound } from 'next/navigation'
-import Image from 'next/image'
 import Link from 'next/link'
 import FollowButton from '@/components/social/FollowButton'
+
+interface AuthorVideo {
+  id: string
+  title: string
+  thumbnail_url: string | null
+  status: string
+}
 
 export default async function AuthorProfilePage({
   params,
@@ -27,10 +34,13 @@ export default async function AuthorProfilePage({
       videos (
         id,
         title,
-        thumbnail_url
+        thumbnail_url,
+        status,
+        created_at
       )
     `)
     .eq('id', id)
+    .order('created_at', { ascending: false, referencedTable: 'videos' })
     .single()
 
   if (!profile) {
@@ -43,13 +53,20 @@ export default async function AuthorProfilePage({
     .eq('creator_id', id)
     .eq('status', 'published')
 
-  // Подписки и текущий пользователь
-  const [{ count: followersCount }, { data: { user: currentUser } }] = await Promise.all([
+  // Подписки, текущий пользователь и состояние подписки
+  const [{ count: followersCount }, { data: { user: currentUser } }, isFollowing] = await Promise.all([
     supabase.from('follows').select('*', { count: 'exact', head: true }).eq('following_id', id),
     supabase.auth.getUser(),
+    fetchIsFollowing(id),
   ])
 
   const isOwnProfile = !!currentUser && currentUser.id === id
+
+  // RLS отдаёт автору и черновики. На публичной странице показываем только
+  // опубликованное — иначе счётчик «Видео» не сходился с сеткой.
+  const publishedVideos = ((profile.videos ?? []) as AuthorVideo[]).filter(
+    (video) => video.status === 'published'
+  )
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-white">
@@ -57,11 +74,15 @@ export default async function AuthorProfilePage({
       <div className="relative h-64 bg-gradient-to-br from-[var(--accent)]/20 to-purple-500/20">
         <div className="absolute -bottom-16 left-8">
           {profile.avatar_url ? (
-            <Image
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
               src={profile.avatar_url}
               alt={profile.display_name || 'Avatar'}
               width={120}
               height={120}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
               className="w-32 h-32 rounded-full border-4 border-[var(--background)] object-cover"
             />
           ) : (
@@ -118,7 +139,7 @@ export default async function AuthorProfilePage({
             <FollowButton
               authorId={id}
               isOwn={isOwnProfile}
-              initialFollowing={false}
+              initialFollowing={isFollowing}
               size="md"
             />
           </div>
@@ -130,18 +151,20 @@ export default async function AuthorProfilePage({
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {profile.videos?.map((video: any) => (
+          {publishedVideos.map((video) => (
             <div
               key={video.id}
               className="aspect-[9/16] bg-[var(--surface-card)] rounded-2xl overflow-hidden relative group hover:scale-[1.02] transition-all duration-300"
             >
               {video.thumbnail_url ? (
-                <Image
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
                   src={video.thumbnail_url}
                   alt={video.title}
-                  fill
-                  sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                  className="object-cover group-hover:scale-105 transition-transform duration-500"
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-white/20 text-4xl">
@@ -153,7 +176,7 @@ export default async function AuthorProfilePage({
               </div>
             </div>
           ))}
-          {!profile.videos?.length && (
+          {!publishedVideos.length && (
             <div className="col-span-full text-center py-20 text-white/20">
               Нет видео
             </div>

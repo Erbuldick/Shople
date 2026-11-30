@@ -28,6 +28,7 @@ create policy "reports_insert_own"
   with check (user_id = auth.uid());
 
 drop policy if exists "reports_read_moderator" on public.content_reports;
+drop policy if exists "reports_read_own" on public.content_reports;
 -- Только автор видео и сам пользователь могут видеть жалобы
 create policy "reports_read_own"
   on public.content_reports for select

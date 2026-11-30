@@ -3,6 +3,7 @@ import {
   detectMarketplace,
   extractProductId,
   isKnownMarketplace,
+  isPlausibleProductId,
 } from './marketplace'
 
 describe('detectMarketplace', () => {
@@ -92,5 +93,28 @@ describe('isKnownMarketplace', () => {
     for (const v of ['aliexpress', '', 'WB', null]) {
       expect(isKnownMarketplace(v as string | null)).toBe(false)
     }
+  })
+})
+
+describe('isPlausibleProductId', () => {
+  it('принимает обычные id', () => {
+    for (const id of ['12345678', 'abc-def', 'abc_def', '1']) {
+      expect(isPlausibleProductId(id)).toBe(true)
+    }
+  })
+
+  it('отклоняет хост вместо id', () => {
+    // `https://ozon.ru` проходил allowlist, а хвостом ссылки оказывался домен
+    expect(isPlausibleProductId('ozon.ru')).toBe(false)
+    expect(isPlausibleProductId('detail.aspx')).toBe(false)
+  })
+
+  it('отклоняет пустое, слишком длинное и с пробелами', () => {
+    expect(isPlausibleProductId('')).toBe(false)
+    expect(isPlausibleProductId('   ')).toBe(false)
+    expect(isPlausibleProductId(null)).toBe(false)
+    expect(isPlausibleProductId(undefined)).toBe(false)
+    expect(isPlausibleProductId('a'.repeat(65))).toBe(false)
+    expect(isPlausibleProductId('a b')).toBe(false)
   })
 })

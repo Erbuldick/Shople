@@ -1,7 +1,6 @@
 'use client'
 
-import { useState } from 'react'
-import Image from 'next/image'
+import { useEffect, useState } from 'react'
 import { buildProductUrl, withAttribution, openProductUrl } from '@/lib/deeplink'
 import type { Marketplace } from '@/types'
 
@@ -29,7 +28,13 @@ export default function ProductCard({
   onBuy,
   showButton = false,
 }: ProductCardProps) {
-  const [imageLoaded, setImageLoaded] = useState(false)
+  // Если картинка битая — показываем эмодзи-заглушку, а не пульсирующий скелетон
+  const [imageFailed, setImageFailed] = useState(false)
+
+  // Новая картинка (после редактирования товара) — снова пробуем загрузить
+  useEffect(() => {
+    setImageFailed(false)
+  }, [imageUrl])
 
   const baseUrl = buildProductUrl({ deeplink, marketplace, productId })
   const url = withAttribution(baseUrl, marketplace, videoId)
@@ -45,24 +50,22 @@ export default function ProductCard({
   return (
     <div className={`fade-card p-3 ${showButton ? '' : 'fade-up'}`}>
       <div className="flex gap-3">
-        {/* Product Image */}
+        {/* Product Image. Без opacity-анимации: карточка перемонтируется
+            при листании ленты, и fade каждый раз выглядел как мерцание. */}
         <div className="relative w-14 h-14 flex-shrink-0 rounded-xl overflow-hidden bg-white/5">
-          {!imageUrl ? (
+          {!imageUrl || imageFailed ? (
             <span className="absolute inset-0 flex items-center justify-center text-xl">🛍️</span>
           ) : (
-            <>
-              {!imageLoaded && (
-                <div className="absolute inset-0 bg-white/5 animate-pulse rounded-xl" />
-              )}
-              <Image
-                src={imageUrl}
-                alt={title}
-                fill
-                sizes="56px"
-                className={`object-cover transition-all duration-500 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
-                onLoad={() => setImageLoaded(true)}
-              />
-            </>
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrl}
+              alt={title}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover"
+              onError={() => setImageFailed(true)}
+            />
           )}
         </div>
 

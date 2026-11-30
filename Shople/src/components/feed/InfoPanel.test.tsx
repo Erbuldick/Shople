@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import InfoPanel from './InfoPanel'
 
 const mocks = vi.hoisted(() => ({
@@ -68,6 +68,37 @@ describe('InfoPanel', () => {
     expect(screen.getByTestId('follow-button')).toBeInTheDocument()
   })
 
+  it('рендерит внешний аватар напрямую, без next/image', () => {
+    const avatar = 'https://lh3.googleusercontent.com/a/avatar-test'
+    const { container } = render(<InfoPanel {...baseProps} authorAvatar={avatar} />)
+
+    const img = container.querySelector('img')
+    expect(img).not.toBeNull()
+    expect(img?.getAttribute('src')).toBe(avatar)
+    // next/image не умеет произвольные домены и роняет панель.
+    expect(img?.getAttribute('srcset')).toBeNull()
+  })
+
+  it('рендерит внешние аватары комментаторов напрямую', async () => {
+    const avatar = 'https://avatars.mds.yandex.net/get-avatar/test'
+    mocks.fetchComments.mockResolvedValue([
+      {
+        id: 'c1',
+        text: 'комментарий',
+        user_id: 'u2',
+        profiles: { display_name: 'Боря', avatar_url: avatar },
+      },
+    ])
+
+    const { container } = render(<InfoPanel {...baseProps} activeTab="comments" />)
+
+    await waitFor(() => expect(screen.getByText('комментарий')).toBeInTheDocument())
+
+    const img = container.querySelector('img')
+    expect(img?.getAttribute('src')).toBe(avatar)
+    expect(img?.getAttribute('srcset')).toBeNull()
+  })
+
   it('показывает товары на вкладке «Товары»', () => {
     render(<InfoPanel {...baseProps} />)
 
@@ -115,6 +146,26 @@ describe('InfoPanel', () => {
     await waitFor(() => expect(screen.getByText('Комментариев пока нет')).toBeInTheDocument())
   })
 
+  it('показывает «Загрузка…», пока ответ ещё не пришёл', async () => {
+    let resolveComments: (value: unknown) => void = () => {}
+    mocks.fetchComments.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveComments = resolve })
+    )
+
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+
+    await waitFor(() => expect(mocks.fetchComments).toHaveBeenCalled())
+    // Не должно быть кадра с «Комментариев пока нет» до ответа
+    expect(screen.getByText('Загрузка…')).toBeInTheDocument()
+    expect(screen.queryByText('Комментариев пока нет')).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveComments([])
+    })
+
+    await waitFor(() => expect(screen.getByText('Комментариев пока нет')).toBeInTheDocument())
+  })
+
   it('отправляет комментарий и очищает поле', async () => {
     render(<InfoPanel {...baseProps} activeTab="comments" />)
 
@@ -137,6 +188,22 @@ describe('InfoPanel', () => {
     fireEvent.click(screen.getByLabelText('Отправить комментарий'))
 
     expect(mocks.postComment).not.toHaveBeenCalled()
+  })
+
+  it('показывает ошибку, если отправить комментарий не удалось', async () => {
+    mocks.postComment.mockResolvedValue(null)
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+    await waitFor(() => expect(mocks.fetchComments).toHaveBeenCalled())
+
+    const input = screen.getByPlaceholderText('Написать комментарий...')
+    fireEvent.change(input, { target: { value: 'не отправится' } })
+    fireEvent.click(screen.getByLabelText('Отправить комментарий'))
+
+    await waitFor(() =>
+      expect(screen.getByText(/Не удалось отправить комментарий/)).toBeInTheDocument()
+    )
+    // Текст не теряем — пользователь может повторить
+    expect((input as HTMLInputElement).value).toBe('не отправится')
   })
 
   it('удаляет свой комментарий', async () => {

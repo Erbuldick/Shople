@@ -99,12 +99,20 @@ export async function deleteComment(commentId: string): Promise<boolean> {
   const supabase = createBrowserClient()
   if (!supabase) return false
 
-  const { error } = await supabase
+  // `.select()` обязателен: RLS-фильтр может убрать строку из удаления,
+  // и запрос завершится без ошибки, ничего не удалив. Пустой ответ = не удалили.
+  const { data, error } = await supabase
     .from('comments')
     .delete()
     .eq('id', commentId)
+    .select('id')
 
-  return !error
+  if (error) {
+    console.error('Delete comment error:', error)
+    return false
+  }
+
+  return (data?.length ?? 0) > 0
 }
 
 export async function getUserProfile(): Promise<{ id: string; displayName: string } | null> {

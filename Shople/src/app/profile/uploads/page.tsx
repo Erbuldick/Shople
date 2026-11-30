@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { VIDEO_CATEGORIES } from '@/lib/categories'
 import Select from '@/components/ui/Select'
+import { MAX_PRODUCTS_PER_VIDEO, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
 interface UploadResponse {
   success?: boolean
@@ -18,10 +19,9 @@ interface UploadResponse {
 
 type Marketplace = 'wb' | 'ozon' | 'yandex' | 'kaspi'
 
-// Лимит файла — константа модуля (не пересоздаётся и не требует зависимостей в useCallback)
-const MAX_SIZE = 100 * 1024 * 1024
-// Сколько товаров можно привязать к одному видео
-const MAX_PRODUCTS = 5
+// Лимиты — из общего модуля: раньше интерфейс обещал 500 МБ, а сервер резал на 100 МБ
+const MAX_SIZE = MAX_VIDEO_SIZE_BYTES
+const MAX_PRODUCTS = MAX_PRODUCTS_PER_VIDEO
 
 const MARKETPLACES: Record<Marketplace, { name: string; color: string }> = {
   wb: { name: 'Wildberries', color: 'bg-purple-600' },
@@ -43,6 +43,17 @@ export default function UploadPage() {
   const [error, setError] = useState<string | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const xhrRef = useRef<XMLHttpRequest | null>(null)
+
+  // Уход со страницы отменяет загрузку: XHR держал бы соединение и дёргал
+  // setState уже размонтированного компонента
+  useEffect(
+    () => () => {
+      xhrRef.current?.abort()
+      xhrRef.current = null
+    },
+    []
+  )
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -66,7 +77,7 @@ export default function UploadPage() {
       return 'Пожалуйста, выберите видеофайл'
     }
     if (f.size > MAX_SIZE) {
-      return `Файл слишком большой. Максимум: 500 МБ. Размер: ${(f.size / 1024 / 1024).toFixed(0)} МБ`
+      return `Файл слишком большой. Максимум: ${MAX_VIDEO_SIZE_MB} МБ. Размер: ${(f.size / 1024 / 1024).toFixed(0)} МБ`
     }
     return null
   }, [])
@@ -146,6 +157,7 @@ export default function UploadPage() {
 
       // Реальный прогресс через XHR
       const xhr = new XMLHttpRequest()
+      xhrRef.current = xhr
 
       await new Promise<void>((resolve, reject) => {
         xhr.upload.onprogress = (e) => {
@@ -166,7 +178,15 @@ export default function UploadPage() {
         xhr.send(formData)
       })
 
-      const data: UploadResponse = JSON.parse(xhr.responseText)
+      // Ответ может быть не JSON (например, HTML-страница ошибки прокси)
+      let data: UploadResponse
+      try {
+        data = JSON.parse(xhr.responseText) as UploadResponse
+      } catch {
+        setError('Сервер вернул некорректный ответ. Попробуйте ещё раз.')
+        setUploading(false)
+        return
+      }
 
       if (xhr.status !== 200 || data.error) {
         setError(data.error || 'Ошибка загрузки')
@@ -303,7 +323,9 @@ export default function UploadPage() {
                     <p className="text-white font-medium mb-1">
                       {dragging ? 'Отпустите файл здесь' : 'Перетащите видео сюда или нажмите для выбора'}
                     </p>
-                    <p className="text-sm text-white/30">MP4, Max 500MB</p>
+                    <p className="text-sm text-white/30">
+                      MP4, MOV, WEBM • до {MAX_VIDEO_SIZE_MB} МБ
+                    </p>
                   </div>
                 </div>
               </div>

@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Image from 'next/image'
 import FollowButton from '@/components/social/FollowButton'
 import ProductCard from '@/components/product/ProductCard'
 import { trackEvent } from '@/lib/analytics'
@@ -12,6 +11,7 @@ import {
   getUserProfile,
 } from '@/lib/api/comments'
 import { createBrowserClient } from '@/lib/supabase/client'
+import { pluralize, PLURAL_FORMS } from '@/lib/plural'
 import type { Marketplace } from '@/lib/marketplace'
 import type { Comment } from '@/types'
 
@@ -56,43 +56,78 @@ export default function InfoPanel({
   onTabChange,
   onCommentCountChange,
 }: InfoPanelProps) {
-  const [comments, setComments] = useState<Comment[]>([])
-  const [commentsLoaded, setCommentsLoaded] = useState(false)
-  const [commentText, setCommentText] = useState('')
+  /**
+   * Состояние комментариев привязано к videoId. Если ответ пришёл от
+   * предыдущего видео, он не показывается: панель не перемонтируется,
+   * поэтому одного `setComments([])` в эффекте недостаточно — старый
+   * список успевал отрисоваться на кадр под новым видео.
+   */
+  const [commentsState, setCommentsState] = useState<{
+    videoId: string
+    comments: Comment[]
+    status: 'idle' | 'loading' | 'ready'
+  }>({ videoId, comments: [], status: 'idle' })
+
+  const isCurrentVideo = commentsState.videoId === videoId
+  const comments = isCurrentVideo ? commentsState.comments : []
+  const commentsStatus = isCurrentVideo ? commentsState.status : 'idle'
+  const commentsLoaded = commentsStatus === 'ready'
+
+  // Черновик тоже не должен «переезжать» на другое видео
+  const [draft, setDraft] = useState<{ videoId: string; text: string }>({ videoId, text: '' })
+  const commentText = draft.videoId === videoId ? draft.text : ''
+
   const [ownUserId, setOwnUserId] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
 
   // Защита от гонки: ответ по старому видео не должен перезаписать новое
   const currentVideoRef = useRef(videoId)
+  const panelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     currentVideoRef.current = videoId
-    // При смене видео показываем данные нового ролика
-    setComments([])
-    setCommentsLoaded(false)
-    setCommentText('')
+  }, [videoId])
+
+  // При смене видео внутренние списки начинают с начала, а не с той
+  // позиции, до которой были докручены товары/комментарии прошлого видео.
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    panel.scrollTop = 0
+    panel.querySelectorAll<HTMLElement>('[data-panel-scroll]').forEach((el) => {
+      el.scrollTop = 0
+    })
   }, [videoId])
 
   const loadComments = useCallback(async () => {
-    if (commentsLoaded) return
-    setCommentsLoaded(true)
+    if (commentsStatus !== 'idle') return
+
+    // Сразу помечаем «загрузка»: так UI не показывает «комментариев нет»
+    // до того, как ответ действительно пришёл, и эффект не уходит
+    // во второй запрос.
+    setCommentsState({ videoId, comments: [], status: 'loading' })
 
     const requestVideoId = videoId
     const result = await fetchComments(videoId)
-    if (currentVideoRef.current !== requestVideoId) return
+    if (currentVideoRef.current !== requestVideoId) {
+      // Ответ устарел — при возврате на это видео загрузим заново
+      setCommentsState({ videoId: requestVideoId, comments: [], status: 'idle' })
+      return
+    }
 
-    setComments(result)
+    setCommentsState({ videoId: requestVideoId, comments: result, status: 'ready' })
     onCommentCountChange?.(result.length)
 
     const profile = await getUserProfile()
     if (profile && currentVideoRef.current === requestVideoId) setOwnUserId(profile.id)
-  }, [videoId, commentsLoaded, onCommentCountChange])
+  }, [videoId, commentsStatus, onCommentCountChange])
 
   useEffect(() => {
-    if (activeTab === 'comments' && !commentsLoaded) {
+    if (activeTab === 'comments' && commentsStatus === 'idle') {
       void loadComments()
     }
-  }, [activeTab, commentsLoaded, loadComments])
+  }, [activeTab, commentsStatus, loadComments])
 
   const handlePostComment = useCallback(async () => {
     const text = commentText.trim()
@@ -108,40 +143,63 @@ export default function InfoPanel({
     }
 
     setSending(true)
+    setSendError(null)
     const requestVideoId = videoId
     const result = await postComment(videoId, text)
     setSending(false)
 
     if (result && currentVideoRef.current === requestVideoId) {
-      setComments((prev) => [...prev, result])
+      setCommentsState((prev) =>
+        prev.videoId === requestVideoId
+          ? { ...prev, comments: [...prev.comments, result], status: 'ready' }
+          : { videoId: requestVideoId, comments: [result], status: 'ready' }
+      )
       onCommentCountChange?.(comments.length + 1)
-      setCommentText('')
+      setDraft({ videoId, text: '' })
+      return
+    }
+
+    // Раньше ошибка отправки была не видна: поле просто оставалось заполненным
+    if (currentVideoRef.current === requestVideoId) {
+      setSendError('Не удалось отправить комментарий. Попробуйте ещё раз.')
     }
   }, [videoId, commentText, comments.length, onCommentCountChange, sending])
 
   const handleDeleteComment = useCallback(
     async (commentId: string) => {
       const ok = await deleteComment(commentId)
-      if (ok) {
-        setComments((prev) => prev.filter((c) => c.id !== commentId))
-        onCommentCountChange?.(Math.max(0, comments.length - 1))
-      }
+      if (!ok) return
+
+      setCommentsState((prev) =>
+        prev.videoId === videoId
+          ? { ...prev, comments: prev.comments.filter((c) => c.id !== commentId) }
+          : prev
+      )
+      onCommentCountChange?.(Math.max(0, comments.length - 1))
     },
-    [comments.length, onCommentCountChange]
+    [videoId, comments.length, onCommentCountChange]
   )
 
   return (
-    <div data-testid="info-panel" className="flex flex-col gap-3 h-full w-full overflow-y-auto scrollbar-hide">
+    <div
+      ref={panelRef}
+      data-testid="info-panel"
+      className="flex flex-col gap-3 h-full w-full overflow-y-auto scrollbar-hide"
+    >
       {/* Автор */}
       {authorName && (
         <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40 p-4">
           <div className="flex items-center gap-3">
             {authorAvatar ? (
-              <Image
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
                 src={authorAvatar}
                 alt={authorName}
                 width={48}
                 height={48}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-full object-cover"
               />
             ) : (
@@ -192,9 +250,11 @@ export default function InfoPanel({
         <div className="p-4">
           {activeTab === 'products' ? (
             products.length > 0 ? (
-              <div className="space-y-2 max-h-72 overflow-y-auto">
+              <div data-panel-scroll className="space-y-2 max-h-72 overflow-y-auto">
                 {products.length > 1 && (
-                  <p className="text-[11px] text-white/35">{products.length} товара в видео</p>
+                  <p className="text-[11px] text-white/35">
+                    {pluralize(products.length, PLURAL_FORMS.products)} в видео
+                  </p>
                 )}
                 {products.map((item) => (
                   <ProductCard
@@ -216,7 +276,7 @@ export default function InfoPanel({
             )
           ) : (
             <div className="space-y-3">
-              <div className="max-h-64 overflow-y-auto space-y-3">
+              <div data-panel-scroll className="max-h-64 overflow-y-auto space-y-3">
                 {comments.length === 0 ? (
                   <p className="text-white/40 text-sm">
                     {commentsLoaded ? 'Комментариев пока нет' : 'Загрузка…'}
@@ -225,11 +285,15 @@ export default function InfoPanel({
                   comments.map((c) => (
                     <div key={c.id} className="flex gap-2 group">
                       {c.profiles?.avatar_url ? (
-                        <Image
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
                           src={c.profiles.avatar_url}
                           alt=""
                           width={28}
                           height={28}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
                           className="w-7 h-7 rounded-full object-cover flex-shrink-0"
                         />
                       ) : (
@@ -262,7 +326,10 @@ export default function InfoPanel({
                   <input
                     type="text"
                     value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
+                    onChange={(e) => {
+                      setDraft({ videoId, text: e.target.value })
+                      if (sendError) setSendError(null)
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()
@@ -283,6 +350,11 @@ export default function InfoPanel({
                     →
                   </button>
                 </div>
+                {sendError && (
+                  <p role="alert" className="mt-1 text-[11px] text-red-400">
+                    {sendError}
+                  </p>
+                )}
                 {commentText.length > 1800 && (
                   <p className="mt-1 text-[11px] text-white/30 text-right">
                     {commentText.length}/2000
@@ -296,7 +368,7 @@ export default function InfoPanel({
 
       {commentCount > 0 && activeTab === 'products' && (
         <p className="text-[11px] text-white/30 text-center">
-          {commentCount} {commentCount === 1 ? 'комментарий' : 'комментариев'} — открой вкладку
+          {pluralize(commentCount, PLURAL_FORMS.comments)} — открой вкладку
         </p>
       )}
     </div>

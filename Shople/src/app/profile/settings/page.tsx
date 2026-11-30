@@ -273,18 +273,25 @@ function SecuritySection({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [status, setStatus] = useState<FormStatus>("idle");
   const [showPasswords, setShowPasswords] = useState(false);
+  // Раньше при ошибке менялся только статус — пользователь не видел причины
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleChangePassword = async () => {
+    setErrorMessage(null);
+
     if (!currentPassword || !newPassword || !confirmPassword) {
       setStatus("error");
+      setErrorMessage("Заполните все три поля");
       return;
     }
     if (newPassword !== confirmPassword) {
       setStatus("error");
+      setErrorMessage("Пароли не совпадают");
       return;
     }
     if (newPassword.length < 8) {
       setStatus("error");
+      setErrorMessage("Новый пароль короче 8 символов");
       return;
     }
 
@@ -300,8 +307,11 @@ function SecuritySection({
       setNewPassword("");
       setConfirmPassword("");
       setTimeout(() => setStatus("idle"), 2000);
-    } catch {
+    } catch (error) {
       setStatus("error");
+      setErrorMessage(
+        error instanceof Error ? error.message : "Не удалось изменить пароль",
+      );
       setTimeout(() => setStatus("idle"), 3000);
     }
   };
@@ -493,6 +503,12 @@ function SecuritySection({
               <span>Изменить пароль</span>
             )}
           </button>
+
+          {errorMessage && status !== "success" && (
+            <p role="alert" className="text-sm text-red-400">
+              {errorMessage}
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -554,43 +570,39 @@ function NotificationsSection({
                 : "hover:bg-white/[0.02]"
             }`}
           >
-            {/* Кастомный чекбокс */}
-            <div className="flex-shrink-0 mt-0.5">
-              <div
-                onClick={() => toggle(item.key)}
-                className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all duration-200 ${
-                  settings[item.key]
-                    ? "bg-[var(--accent)] border-[var(--accent)]"
-                    : "border-white/20 hover:border-white/40"
-                }`}
-                role="checkbox"
-                aria-checked={settings[item.key]}
-                aria-label={item.label}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggle(item.key);
-                  }
-                }}
-              >
-                {settings[item.key] && (
-                  <svg
-                    className="w-3 h-3 text-white"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={3}
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
-                )}
-              </div>
-            </div>
+            {/* Настоящий checkbox: клик по подписи и клавиатура работают
+                штатно. Раньше role="checkbox" висел на div внутри label —
+                клик по тексту строки не переключал настройку. */}
+            <input
+              type="checkbox"
+              checked={settings[item.key]}
+              onChange={() => toggle(item.key)}
+              className="sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className={`flex-shrink-0 mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center transition-all duration-200 ${
+                settings[item.key]
+                  ? "bg-[var(--accent)] border-[var(--accent)]"
+                  : "border-white/20"
+              }`}
+            >
+              {settings[item.key] && (
+                <svg
+                  className="w-3 h-3 text-white"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={3}
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+              )}
+            </span>
 
             {/* Текст */}
             <div className="flex-1 min-w-0">
@@ -702,12 +714,45 @@ function DangerZone({
 }
 
 // ─── Основная страница ──────────────────────────────────────────────
+/** Ключ локального хранения настроек уведомлений (отдельной таблицы пока нет). */
+const NOTIFICATION_SETTINGS_KEY = "shople:notification-settings";
+
+const DEFAULT_NOTIFICATIONS: NotificationSettings = {
+  newSubscribers: true,
+  likesComments: true,
+  sales: false,
+};
+
 export default function ProfileSettings() {
-  const [notifications, setNotifications] = useState<NotificationSettings>({
-    newSubscribers: true,
-    likesComments: true,
-    sales: false,
-  });
+  const [notifications, setNotifications] = useState<NotificationSettings>(
+    DEFAULT_NOTIFICATIONS,
+  );
+
+  // Ранее настройки только записывались: после перезагрузки галочки
+  // возвращались к дефолту, хотя интерфейс обещал сохранение.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(NOTIFICATION_SETTINGS_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<NotificationSettings>;
+      setNotifications({
+        newSubscribers:
+          typeof parsed.newSubscribers === "boolean"
+            ? parsed.newSubscribers
+            : DEFAULT_NOTIFICATIONS.newSubscribers,
+        likesComments:
+          typeof parsed.likesComments === "boolean"
+            ? parsed.likesComments
+            : DEFAULT_NOTIFICATIONS.likesComments,
+        sales:
+          typeof parsed.sales === "boolean"
+            ? parsed.sales
+            : DEFAULT_NOTIFICATIONS.sales,
+      });
+    } catch {
+      // localStorage недоступен или данные повреждены — остаёмся на дефолте
+    }
+  }, []);
 
   const handleProfileSave = async (data: {
     displayName: string;
@@ -781,7 +826,7 @@ export default function ProfileSettings() {
     setNotifications(settings);
     // Отдельной таблицы настроек пока нет — храним локально
     try {
-      localStorage.setItem("shople:notification-settings", JSON.stringify(settings));
+      localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(settings));
     } catch {
       // localStorage может быть недоступен
     }

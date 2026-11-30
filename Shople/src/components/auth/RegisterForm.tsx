@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createBrowserClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
@@ -12,6 +12,16 @@ export default function RegisterForm() {
   const [success, setSuccess] = useState<string | null>(null)
   const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false)
   const router = useRouter()
+
+  // Таймер перехода после регистрации: снимаем при уходе со страницы
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current)
+    },
+    []
+  )
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -70,7 +80,7 @@ export default function RegisterForm() {
 
       // Сессия есть — профиль создаётся триггером handle_new_user()
       setSuccess('Аккаунт создан, вы вошли. Перенаправляем…')
-      setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         router.push('/')
         router.refresh()
       }, 1200)

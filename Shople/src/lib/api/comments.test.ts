@@ -211,12 +211,21 @@ describe('deleteComment', () => {
   })
 
   it('возвращает true после успешного удаления', async () => {
-    const builder = createQueryMock({ data: null, error: null })
+    const builder = createQueryMock({ data: [{ id: 'c1' }], error: null })
     mocks.createBrowserClient.mockReturnValue({ from: vi.fn(() => builder) })
 
     await expect(deleteComment('c1')).resolves.toBe(true)
     expect(builder.delete).toHaveBeenCalled()
     expect(builder.eq).toHaveBeenCalledWith('id', 'c1')
+    // select нужен, чтобы отличить удаление от «RLS не дал ничего удалить»
+    expect(builder.select).toHaveBeenCalledWith('id')
+  })
+
+  it('возвращает false, если RLS не удалил ни одной строки', async () => {
+    const builder = createQueryMock({ data: [], error: null })
+    mocks.createBrowserClient.mockReturnValue({ from: vi.fn(() => builder) })
+
+    await expect(deleteComment('c1')).resolves.toBe(false)
   })
 
   it('возвращает false при ошибке', async () => {

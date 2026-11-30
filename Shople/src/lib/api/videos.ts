@@ -2,6 +2,7 @@ import { unstable_cache } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAnonClient } from '@/lib/supabase/anon'
 import { getCurrentUserId } from '@/lib/auth/current-user'
+import { toFeedProducts } from '@/lib/video-mapping'
 import { fetchVideoStatsWith } from './stats'
 import type { FeedItemData } from '@/types'
 
@@ -47,6 +48,7 @@ async function fetchFeedBase(
       authorUsername:profiles!videos_creator_id_fkey(username),
       authorAvatar:profiles!videos_creator_id_fkey(avatar_url),
       hls_url,
+      thumbnail_url,
       erid_token,
       view_count,
       author_id:creator_id,
@@ -79,26 +81,13 @@ async function fetchFeedBase(
   return (videos || []).map((video: any) => {
     const vStats = stats.get(video.id) || { likes: 0, saves: 0, comments: 0 }
 
-    const products = (video.video_products || [])
-      .slice()
-      .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0))
-      .map((link: any) => link.products)
-      .filter(Boolean)
-      .map((p: any) => ({
-        id: p.id,
-        title: p.title,
-        price: p.price != null ? `${p.price} ₽` : '',
-        imageUrl: p.image_url || '',
-        deeplink: p.deeplink || '#',
-        marketplace: p.marketplace,
-        productId: p.product_id,
-      }))
-
     return {
       id: video.id,
       title: video.title,
       description: video.description,
       hlsUrl: video.hls_url,
+      // Без постера плеер показывал чёрный кадр до первого фрейма
+      thumbnailUrl: video.thumbnail_url ?? null,
       eridToken: video.erid_token,
       authorName: video.authorName?.display_name,
       authorUsername: video.authorUsername?.username,
@@ -108,7 +97,7 @@ async function fetchFeedBase(
       likeCount: vStats.likes,
       saveCount: vStats.saves,
       commentCount: vStats.comments,
-      products,
+      products: toFeedProducts(video.video_products),
     }
   })
 }

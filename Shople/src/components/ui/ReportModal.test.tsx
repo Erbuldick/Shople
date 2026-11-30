@@ -127,4 +127,44 @@ describe('ReportModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
     expect(onClose).toHaveBeenCalled()
   })
+
+  it('после успешной жалобы следующее открытие снова показывает форму', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true }) })
+
+    const { rerender } = render(<ReportModal open videoId="video-1" onClose={onClose} />)
+
+    fireEvent.change(screen.getByPlaceholderText(/Опишите проблему/i), {
+      target: { value: 'Нарушает правила платформы' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Пожаловаться/i }))
+    await waitFor(() => expect(screen.getByText('Жалоба отправлена')).toBeInTheDocument())
+
+    // Закрыли и открыли снова (в ленте это один и тот же экземпляр)
+    rerender(<ReportModal open={false} videoId="video-1" onClose={onClose} />)
+    rerender(<ReportModal open videoId="video-1" onClose={onClose} />)
+
+    await waitFor(() => expect(screen.getByPlaceholderText(/Опишите проблему/i)).toBeInTheDocument())
+    expect(screen.queryByText('Жалоба отправлена')).not.toBeInTheDocument()
+  })
+
+  it('экран успеха можно закрыть кнопкой', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true }) })
+    renderModal()
+
+    fireEvent.change(screen.getByPlaceholderText(/Опишите проблему/i), {
+      target: { value: 'Нарушает правила платформы' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Пожаловаться/i }))
+
+    await waitFor(() => expect(screen.getByText('Жалоба отправлена')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('закрывается по Escape', () => {
+    renderModal()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
 })

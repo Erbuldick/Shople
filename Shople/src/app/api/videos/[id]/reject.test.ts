@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 
 import { revalidateTag } from 'next/cache'
-import { PUT } from './publish/route'
+import { PUT } from './reject/route'
 
 function req(body?: Record<string, unknown>) {
   return new NextRequest('http://localhost:3000/api/videos/video-1/reject', {

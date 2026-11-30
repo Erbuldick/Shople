@@ -16,6 +16,20 @@ function makeItems(count: number): FeedItemData[] {
   }))
 }
 
+/**
+ * jsdom не считает layout. Для проверки навигации задаём те же позиции,
+ * что даёт реальный контейнер с высотой слайда и зазором между карточками.
+ */
+function mockSlideOffsets(container: HTMLElement, height = 800, gap = 16) {
+  const slides = container.querySelectorAll<HTMLElement>('[data-index]')
+  slides.forEach((slide, i) => {
+    Object.defineProperty(slide, 'offsetTop', {
+      configurable: true,
+      value: i * (height + gap),
+    })
+  })
+}
+
 describe('VideoScroller — оконный рендер', () => {
   it('при 20 видео монтирует активный слайд и двух соседей', () => {
     render(<VideoScroller items={makeItems(20)} activeIndex={0} onActiveChange={vi.fn()} />)
@@ -46,6 +60,25 @@ describe('VideoScroller — оконный рендер', () => {
     expect(container.querySelectorAll('.snap-start')).toHaveLength(20)
   })
 
+  it('на десктопе каждый слайд — отдельная скруглённая карточка с зазором', () => {
+    const { container } = render(
+      <VideoScroller items={makeItems(5)} activeIndex={0} onActiveChange={vi.fn()} />
+    )
+
+    const scroller = container.querySelector('[data-testid="feed-scroller"]') as HTMLElement
+    expect(scroller.className).toContain('lg:space-y-4')
+
+    const slides = container.querySelectorAll('[data-index]')
+    expect(slides.length).toBe(5)
+
+    slides.forEach((slide) => {
+      // Скругление должно ехать вместе с карточкой, а не оставаться
+      // на вьюпорте: иначе при листании оно «перепрыгивает» на соседнее видео.
+      expect(slide.className).toContain('lg:rounded-[2.5rem]')
+      expect(slide.className).toContain('lg:overflow-hidden')
+    })
+  })
+
   it('помечает активный слайд data-active', () => {
     const { container } = render(
       <VideoScroller items={makeItems(5)} activeIndex={2} onActiveChange={vi.fn()} />
@@ -66,7 +99,7 @@ describe('VideoScroller — оконный рендер', () => {
     expect(container.querySelector('[data-testid="info-panel"]')).toBeNull()
   })
 
-  it('скролл сообщает новый активный индекс', () => {
+  it('скролл сообщает новый активный индекс с учётом зазора', () => {
     const onActiveChange = vi.fn()
     const { container } = render(
       <VideoScroller items={makeItems(5)} activeIndex={0} onActiveChange={onActiveChange} />
@@ -74,7 +107,10 @@ describe('VideoScroller — оконный рендер', () => {
 
     const scroller = container.querySelector('[data-testid="feed-scroller"]') as HTMLDivElement
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 800 })
-    scroller.scrollTop = 1600
+    mockSlideOffsets(container)
+
+    // Позиция третьей карточки: 2 * (800 + 16)
+    scroller.scrollTop = 1632
     fireEvent.scroll(scroller)
 
     expect(onActiveChange).toHaveBeenCalledWith(2)
@@ -92,7 +128,7 @@ describe('VideoScroller — навигация', () => {
     consoleError.mockRestore()
   })
 
-  it('прокручивает к слайду при смене индекса', () => {
+  it('прокручивает к слайду, не переключая активный индекс раньше скролла', () => {
     const scrollTo = vi.fn()
     const onActiveChange = vi.fn()
     const scrollRef = { current: null as ((i: number) => void) | null }
@@ -108,11 +144,14 @@ describe('VideoScroller — навигация', () => {
 
     const scroller = container.querySelector('[data-testid="feed-scroller"]') as HTMLDivElement
     scroller.scrollTo = scrollTo as unknown as typeof scroller.scrollTo
-    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 800 })
+    mockSlideOffsets(container)
 
     scrollRef.current?.(1)
 
-    expect(scrollTo).toHaveBeenCalled()
-    expect(onActiveChange).toHaveBeenCalledWith(1)
+    // Цель — фактическая позиция карточки: высота слайда + зазор
+    expect(scrollTo).toHaveBeenCalledWith({ top: 816, behavior: 'smooth' })
+    // Активный слайд и панель меняются только по фактической позиции скролла:
+    // иначе панель успевает мигнуть новым видео и вернуться назад.
+    expect(onActiveChange).not.toHaveBeenCalled()
   })
 })

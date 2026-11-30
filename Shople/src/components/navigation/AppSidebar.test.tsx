@@ -45,46 +45,80 @@ describe('AppSidebar', () => {
     expect(await screen.findByLabelText('Развернуть меню')).toBeInTheDocument()
   })
 
-  it('в свёрнутом виде все пункты одной высоты — кнопки не дёргаются', async () => {
+  it('не меняет разметку пунктов при сворачивании — иконки не переезжают', async () => {
     const { container } = renderSidebar()
+
+    const before = navItems(container).map((item) => item.className)
 
     await act(async () => {
       fireEvent.click(screen.getByLabelText('Свернуть меню'))
     })
 
-    const items = navItems(container)
-    expect(items.length).toBeGreaterThan(3)
+    const after = navItems(container).map((item) => item.className)
 
-    for (const item of items) {
-      expect(item.className).toContain('h-11')
-      expect(item.className).toContain('justify-center')
-    }
+    // Классы позиционирования не зависят от свёрнутости: меняется только
+    // ширина панели и прозрачность подписей, поэтому иконки стоят на месте.
+    expect(after).toEqual(before)
   })
 
-  it('в развёрнутом виде пункты той же высоты h-11', () => {
+  it('держит фиксированные отступы пунктов в обоих режимах', async () => {
     const { container } = renderSidebar()
 
-    for (const item of navItems(container)) {
-      expect(item.className).toContain('h-11')
+    const check = () => {
+      const items = navItems(container)
+      expect(items.length).toBeGreaterThan(3)
+
+      for (const item of items) {
+        expect(item.className).toContain('h-11')
+        expect(item.className).toContain('px-3')
+        expect(item.className).not.toContain('justify-center')
+        expect(item.className).not.toContain('px-0')
+      }
     }
+
+    check()
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Свернуть меню'))
+    })
+
+    check()
   })
 
-  it('центрирует логотип в свёрнутом виде', async () => {
+  it('держит иконку в фиксированной колонке 24px', async () => {
     renderSidebar()
 
+    const link = screen.getByLabelText('Лента')
+    const slot = link.querySelector('span.w-6.h-6')
+
+    expect(slot).not.toBeNull()
+    expect(slot?.className).toContain('flex-shrink-0')
+  })
+
+  it('прячет подписи прозрачностью, не убирая их из DOM', async () => {
+    renderSidebar()
+
+    const label = screen.getByText('Лента')
+    expect(label.className).toContain('opacity-100')
+
     await act(async () => {
       fireEvent.click(screen.getByLabelText('Свернуть меню'))
     })
 
-    const toggle = screen.getByLabelText('Развернуть меню')
-    expect(toggle.className).toContain('justify-center')
+    // Тот же DOM-узел остаётся на месте — просто гаснет
+    expect(screen.getByText('Лента')).toBe(label)
+    expect(label.className).toContain('opacity-0')
   })
 
-  it('у логотипа одинаковый hover-размер в обоих режимах (p-2)', async () => {
+  it('центрирует логотип без justify-center — позиция не прыгает', async () => {
     const { container } = renderSidebar()
 
     const expandedToggle = screen.getByLabelText('Свернуть меню')
+    const header = container.querySelector('aside')!.children[0] as HTMLElement
+    const headerClass = header.className
+
     expect(expandedToggle.className).toContain('p-2')
+    expect(expandedToggle.className).not.toContain('justify-center')
     // Сплюснутость давал p-0/h-9 — кнопка была ниже иконки
     expect(expandedToggle.className).not.toContain('p-0')
     expect(expandedToggle.className).not.toContain('h-9')
@@ -95,9 +129,14 @@ describe('AppSidebar', () => {
 
     const collapsedToggle = screen.getByLabelText('Развернуть меню')
     expect(collapsedToggle.className).toContain('p-2')
+    expect(collapsedToggle.className).not.toContain('justify-center')
     expect(collapsedToggle.className).not.toContain('p-0')
     expect(collapsedToggle.className).not.toContain('h-9')
     expect(container.querySelector('aside')?.className).toContain('w-[72px]')
+    // Горизонтальные отступы шапки одинаковы в обоих режимах
+    expect((container.querySelector('aside')!.children[0] as HTMLElement).className).toBe(
+      headerClass
+    )
   })
 
   it('держит фиксированную высоту шапки и карточки профиля', async () => {
@@ -138,5 +177,20 @@ describe('AppSidebar', () => {
     const { container } = render(<AppSidebar user={null} />)
     // В навигации есть «Войти», а внизу — карточка «Войти в аккаунт»
     expect(container.textContent).toContain('Войти в аккаунт')
+  })
+
+  it('гостю в свёрнутом виде оставляет видимую иконку входа', async () => {
+    const { container } = render(<AppSidebar user={null} />)
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Свернуть меню'))
+    })
+
+    const links = Array.from(container.querySelectorAll('nav a')) as HTMLElement[]
+    const loginCard = links[links.length - 1]
+
+    expect(loginCard.getAttribute('aria-label')).toBe('Войти')
+    expect(loginCard.querySelector('svg')).not.toBeNull()
+    expect(loginCard.textContent).toContain('Войти в аккаунт')
   })
 })

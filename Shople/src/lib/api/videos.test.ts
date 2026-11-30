@@ -196,8 +196,6 @@ describe('fetchFeedVideos', () => {
         price: '',
         imageUrl: '',
         deeplink: '#',
-        marketplace: null,
-        productId: null,
       },
       {
         id: 'p2',

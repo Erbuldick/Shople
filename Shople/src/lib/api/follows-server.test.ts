@@ -111,7 +111,9 @@ describe('fetchFollowingFeed', () => {
       error: null,
     })
     const videos = createQueryMock({ data: null, error: { message: 'videos failed' } })
-    const from = vi.fn().mockReturnValueOnce(follows).mockReturnValueOnce(videos)
+    // Первые два from — подписки и видео; остальные (лайки/сохранения) — пустые
+    const from = vi.fn(() => createQueryMock({ data: [], error: null }))
+    from.mockReturnValueOnce(follows).mockReturnValueOnce(videos)
 
     mocks.createClient.mockResolvedValue({
       from,
@@ -128,7 +130,9 @@ describe('fetchFollowingFeed', () => {
       error: null,
     })
     const videos = createQueryMock({ data: [videoRow], error: null })
-    const from = vi.fn().mockReturnValueOnce(follows).mockReturnValueOnce(videos)
+    // Первые два from — подписки и видео; остальные (лайки/сохранения) — пустые
+    const from = vi.fn(() => createQueryMock({ data: [], error: null }))
+    from.mockReturnValueOnce(follows).mockReturnValueOnce(videos)
 
     mocks.createClient.mockResolvedValue({
       from,
@@ -179,7 +183,9 @@ describe('fetchFollowingFeed', () => {
       ],
       error: null,
     })
-    const from = vi.fn().mockReturnValueOnce(follows).mockReturnValueOnce(videos)
+    // Первые два from — подписки и видео; остальные (лайки/сохранения) — пустые
+    const from = vi.fn(() => createQueryMock({ data: [], error: null }))
+    from.mockReturnValueOnce(follows).mockReturnValueOnce(videos)
 
     mocks.createClient.mockResolvedValue({
       from,

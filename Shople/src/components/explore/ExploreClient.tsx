@@ -79,12 +79,7 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-12">
             {videos.map((video) => (
-              <button
-                key={video.id}
-                onClick={() => setPreview(video)}
-                className="group text-left"
-                aria-label={`Смотреть «${video.title}»`}
-              >
+              <div key={video.id} className="group text-left">
                 <div
                   className="relative rounded-3xl overflow-hidden bg-[var(--surface-card)]"
                   style={{ aspectRatio: '9 / 16' }}
@@ -102,6 +97,14 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                   <span className="absolute bottom-2 right-2 text-[11px] text-white/80 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-full">
                     {video.viewCount.toLocaleString('ru-RU')} 👁
                   </span>
+
+                  {/* Кнопка-оверлей вместо <button>, внутри которого лежала ссылка:
+                      вложенные интерактивные элементы ломают клавиатуру и AT */}
+                  <button
+                    onClick={() => setPreview(video)}
+                    className="absolute inset-0 z-10"
+                    aria-label={`Смотреть «${video.title}»`}
+                  />
                 </div>
 
                 <p className="mt-2 text-sm text-white/85 font-medium line-clamp-2">
@@ -110,7 +113,6 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                 {video.authorId ? (
                   <Link
                     href={`/profile/${video.authorId}`}
-                    onClick={(e) => e.stopPropagation()}
                     className="text-xs text-white/40 hover:text-[var(--accent)]"
                   >
                     {video.authorName ?? 'Автор'}
@@ -118,7 +120,7 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                 ) : (
                   <span className="text-xs text-white/40">{video.authorName ?? 'Автор'}</span>
                 )}
-              </button>
+              </div>
             ))}
           </div>
         )}

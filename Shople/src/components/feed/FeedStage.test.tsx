@@ -4,11 +4,22 @@ import FeedStage from './FeedStage'
 import type { FeedItemData } from '@/types'
 
 vi.mock('./VideoScroller', () => ({
-  default: ({ items, activeIndex }: { items: FeedItemData[]; activeIndex: number }) => (
+  default: ({
+    items,
+    activeIndex,
+    onActiveChange,
+  }: {
+    items: FeedItemData[]
+    activeIndex: number
+    onActiveChange: (index: number) => void
+  }) => (
     <div data-testid="video-scroller">
       {items.map((item, i) => (
         <div key={item.id} data-active={i === activeIndex} data-testid={`slide-${item.id}`} />
       ))}
+      <button data-testid="feed-next" onClick={() => onActiveChange(1)}>
+        next
+      </button>
     </div>
   ),
 }))
@@ -20,10 +31,19 @@ vi.mock('./VideoActions', () => ({
 }))
 
 vi.mock('./InfoPanel', () => ({
-  default: ({ authorName, videoId }: { authorName?: string | null; videoId: string }) => (
+  default: ({
+    authorName,
+    videoId,
+    activeTab,
+  }: {
+    authorName?: string | null
+    videoId: string
+    activeTab: string
+  }) => (
     <div data-testid="info-panel">
       <span data-testid="panel-video">{videoId}</span>
       <span data-testid="panel-author">{authorName}</span>
+      <span data-testid="panel-tab">{activeTab}</span>
     </div>
   ),
 }))
@@ -87,6 +107,29 @@ describe('FeedStage', () => {
 
     expect(screen.getByTestId('panel-video')).toHaveTextContent('video-0')
     expect(screen.getByTestId('panel-author')).toHaveTextContent('Автор 0')
+  })
+
+  it('выбирает вкладку по новому видео сразу, без промежуточного рендера', () => {
+    const items = makeItems(2)
+    items[0].products = [
+      {
+        id: 'p1',
+        title: 'Товар',
+        price: '100 ₽',
+        imageUrl: '',
+        deeplink: 'https://ozon.ru/product/1',
+      },
+    ]
+
+    render(<FeedStage items={items} />)
+    expect(screen.getByTestId('panel-tab')).toHaveTextContent('products')
+
+    fireEvent.click(screen.getByTestId('feed-next'))
+
+    // У второго видео товаров нет — вкладка должна стать «Комментарии»
+    // тем же рендером, без кадра с «Товаров пока нет».
+    expect(screen.getByTestId('panel-video')).toHaveTextContent('video-1')
+    expect(screen.getByTestId('panel-tab')).toHaveTextContent('comments')
   })
 
   it('подгружает следующую страницу у конца ленты', async () => {

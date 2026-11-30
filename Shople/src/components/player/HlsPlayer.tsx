@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type Hls from 'hls.js'
 import { useVideoVisibility } from '@/hooks/useVideoVisibility'
+import { isHlsUrl } from '@/lib/media'
 
 interface HlsPlayerProps {
   hlsUrl: string | null
@@ -49,7 +50,6 @@ export default function HlsPlayer({
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
-  const [isPlaying, setIsPlaying] = useState(true)
   // Собственное состояние нужно, только если родитель не управляет звуком
   const [internalMuted, setInternalMuted] = useState(false)
   const isControlled = mutedProp !== undefined
@@ -86,11 +86,9 @@ export default function HlsPlayer({
       try {
         video.muted = true
         await video.play()
-        setIsPlaying(true)
         setShowPlayBtn(false)
         return
       } catch {
-        setIsPlaying(false)
         setShowPlayBtn(true)
         return
       }
@@ -99,7 +97,6 @@ export default function HlsPlayer({
     try {
       video.muted = false
       await video.play()
-      setIsPlaying(true)
       setShowPlayBtn(false)
       return
     } catch {
@@ -111,13 +108,34 @@ export default function HlsPlayer({
       applyMuted(true, { persist: false })
       setAutoMuted(true)
       await video.play()
-      setIsPlaying(true)
       setShowPlayBtn(false)
     } catch {
-      setIsPlaying(false)
       setShowPlayBtn(true)
     }
   }, [isMuted, applyMuted])
+
+  /**
+   * Свежие значения для асинхронных событий (loadeddata, manifest parsed).
+   * Благодаря ref'ам эффект загрузки источника зависит только от URL
+   * и НЕ пересоздаёт hls.js при смене активного слайда — иначе видео
+   * сбрасывалось на 0 и при листании мигало чёрным кадром.
+   */
+  const tryPlayRef = useRef(tryPlay)
+  const isActiveRef = useRef(isActive)
+  const isVisibleRef = useRef(false)
+  const autoPlayRef = useRef(autoPlay)
+
+  useEffect(() => {
+    tryPlayRef.current = tryPlay
+  }, [tryPlay])
+
+  useEffect(() => {
+    isActiveRef.current = isActive
+  }, [isActive])
+
+  useEffect(() => {
+    autoPlayRef.current = autoPlay
+  }, [autoPlay])
 
   // Синхронизируем DOM с внешним состоянием звука
   useEffect(() => {
@@ -137,7 +155,7 @@ export default function HlsPlayer({
       video.muted = false
       applyMuted(false, { persist: false })
       setAutoMuted(false)
-      if (video.paused) {
+      if (video.paused && isActiveRef.current && isVisibleRef.current) {
         video.play().catch(() => {})
       }
       document.removeEventListener('pointerdown', unmute)
@@ -153,16 +171,19 @@ export default function HlsPlayer({
     }
   }, [autoMuted, applyMuted])
 
-  const toggleMute = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation()
-    const video = videoRef.current
-    if (!video) return
-    const nextMuted = !isMuted
-    video.muted = nextMuted
-    applyMuted(nextMuted)
-    // Ручное управление звуком отменяет «автоматический» возврат звука
-    setAutoMuted(false)
-  }, [isMuted, applyMuted])
+  const toggleMute = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation()
+      const video = videoRef.current
+      if (!video) return
+      const nextMuted = !isMuted
+      video.muted = nextMuted
+      applyMuted(nextMuted)
+      // Ручное управление звуком отменяет «автоматический» возврат звука
+      setAutoMuted(false)
+    },
+    [isMuted, applyMuted]
+  )
 
   const togglePlayback = useCallback(() => {
     const video = videoRef.current
@@ -173,7 +194,6 @@ export default function HlsPlayer({
       onPlay?.()
     } else {
       video.pause()
-      setIsPlaying(false)
       setShowPlayBtn(true)
       onPause?.()
     }
@@ -202,21 +222,63 @@ export default function HlsPlayer({
 
   const { ref: containerRef, isVisible } = useVideoVisibility(
     () => {
-      if (isActive) {
-        tryPlay()
+      isVisibleRef.current = true
+      if (isActiveRef.current) {
+        void tryPlayRef.current()
         onPlay?.()
       }
     },
     () => {
+      isVisibleRef.current = false
       const video = videoRef.current
-      if (video && isActive) {
+      if (video && isActiveRef.current) {
         video.pause()
-        setIsPlaying(false)
         onPause?.()
       }
     }
   )
 
+  useEffect(() => {
+    isVisibleRef.current = isVisible
+  }, [isVisible])
+
+  /**
+   * Активация/деактивация слайда.
+   *
+   * Источник видео при этом НЕ перезагружается: сосед уже смонтирован
+   * и держит буфер. Мы только ставим на паузу уходящий слайд и запускаем
+   * пришедший — кадры не пропадают и переход не «склеивается».
+   *
+   * Первый запуск пропускаем: стартовое воспроизведение запускают
+   * loadeddata и IntersectionObserver. Иначе tryPlay с первого рендера
+   * мог перебить паузу, которую пользователь нажал сразу после открытия.
+   */
+  const activationMountedRef = useRef(false)
+
+  useEffect(() => {
+    if (!activationMountedRef.current) {
+      activationMountedRef.current = true
+      return
+    }
+
+    const video = videoRef.current
+    if (!video) return
+
+    if (!isActive || !isVisible) {
+      if (!video.paused) video.pause()
+      return
+    }
+
+    // Кнопка Play могла остаться от паузы — не показываем её на активном
+    // слайде, пока идёт попытка воспроизведения.
+    setShowPlayBtn(false)
+    void tryPlayRef.current()
+  }, [isActive, isVisible])
+
+  /**
+   * Загрузка источника. Зависит ТОЛЬКО от URL: смена активного слайда
+   * не должна пересоздавать hls.js/перезагружать <video>.
+   */
   useEffect(() => {
     const video = videoRef.current
     if (!video || !hlsUrl) return
@@ -231,7 +293,8 @@ export default function HlsPlayer({
 
     // - .m3u8             → HLS через hls.js (или нативно в Safari)
     // - остальное (.mp4…) → прямой src, hls.js не нужен
-    const isHlsSource = hlsUrl.endsWith('.m3u8')
+    // Смотрим на путь, а не на конец строки: у ссылок бывают ?token=…
+    const isHlsSource = isHlsUrl(hlsUrl)
 
     // hls.js подгружается динамически: для MP4 библиотека не грузится вообще
     const setupSource = async () => {
@@ -259,8 +322,8 @@ export default function HlsPlayer({
       hls.attachMedia(video)
 
       hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
-        if (isVisible && isActive) {
-          tryPlay()
+        if (isVisibleRef.current && isActiveRef.current) {
+          void tryPlayRef.current()
         }
       })
 
@@ -284,24 +347,23 @@ export default function HlsPlayer({
     void setupSource()
 
     const handleLoadedData = () => {
-      if (autoPlay || (isVisible && isActive)) {
-        tryPlay()
+      if (autoPlayRef.current || (isVisibleRef.current && isActiveRef.current)) {
+        void tryPlayRef.current()
       }
     }
 
     // Источник истины — события самого <video>, а не наши догадки.
     const handlePlaying = () => {
-      setIsPlaying(true)
       setShowPlayBtn(false)
     }
 
     const handlePause = () => {
-      setIsPlaying(false)
-      setShowPlayBtn(true)
+      // Пауза из-за ухода слайда из кадра/деактивации не должна показывать
+      // кнопку Play: при въезде нового слайда она бы мигала поверх видео.
+      if (isActiveRef.current && isVisibleRef.current) setShowPlayBtn(true)
     }
 
     const handleEnded = () => {
-      setIsPlaying(false)
       setShowPlayBtn(true)
     }
 
@@ -323,7 +385,7 @@ export default function HlsPlayer({
         hlsRef.current = null
       }
     }
-  }, [hlsUrl, isVisible, isActive, autoPlay, tryPlay])
+  }, [hlsUrl])
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-black">
@@ -340,8 +402,10 @@ export default function HlsPlayer({
       />
 
       {/* Play/Pause overlay — без затемнения: при переключении видео
-          полупрозрачный слой выглядел как мигание чёрного кадра */}
-      {showPlayBtn && (
+          полупрозрачный слой выглядел как мигание чёрного кадра.
+          Показываем только на активном слайде: у соседей он не должен
+          «всплывать» при въезде в кадр. */}
+      {showPlayBtn && isActive && (
         <div
           className="absolute inset-0 flex items-center justify-center cursor-pointer"
           onClick={handleTogglePlay}

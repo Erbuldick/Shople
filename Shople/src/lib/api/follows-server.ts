@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
+import { toFeedProducts } from '@/lib/video-mapping'
+import { fetchVideoStatsWith } from './stats'
 import type { FeedItemData } from '@/types'
 
 export interface AuthorStats {
@@ -66,23 +68,22 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
     return []
   }
 
-  return (data || []).map((row: any) => {
-    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+  const rows = data || []
+  const videoIds = rows.map((row: any) => row.id)
 
-    const products = (row.video_products || [])
-      .slice()
-      .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0))
-      .map((link: any) => link.products)
-      .filter(Boolean)
-      .map((p: any) => ({
-        id: p.id,
-        title: p.title,
-        price: p.price != null ? `${p.price} ₽` : '',
-        imageUrl: p.image_url || '',
-        deeplink: p.deeplink || '#',
-        marketplace: p.marketplace ?? undefined,
-        productId: p.product_id ?? undefined,
-      }))
+  // Счётчики и свои лайки — иначе в ленте подписок кнопки показывали «—»
+  const [stats, likesRes, savesRes] = await Promise.all([
+    fetchVideoStatsWith(supabase, videoIds),
+    supabase.from('video_likes').select('video_id').eq('user_id', user.id).in('video_id', videoIds),
+    supabase.from('video_saves').select('video_id').eq('user_id', user.id).in('video_id', videoIds),
+  ])
+
+  const likedSet = new Set((likesRes.data || []).map((row) => row.video_id))
+  const savedSet = new Set((savesRes.data || []).map((row) => row.video_id))
+
+  return rows.map((row: any) => {
+    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+    const videoStats = stats.get(row.id) || { likes: 0, saves: 0, comments: 0 }
 
     return {
       id: row.id,
@@ -96,7 +97,12 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       authorName: profile?.display_name ?? null,
       authorUsername: profile?.username ?? null,
       authorAvatar: profile?.avatar_url ?? null,
-      products,
+      likeCount: videoStats.likes,
+      saveCount: videoStats.saves,
+      commentCount: videoStats.comments,
+      isLiked: likedSet.has(row.id),
+      isSaved: savedSet.has(row.id),
+      products: toFeedProducts(row.video_products),
     } as FeedItemData
   })
 }

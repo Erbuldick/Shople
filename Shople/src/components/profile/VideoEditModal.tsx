@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { VIDEO_CATEGORIES } from '@/lib/categories'
+import Select from '@/components/ui/Select'
 
 interface VideoEditModalProps {
   open: boolean
@@ -91,7 +92,10 @@ export default function VideoEditModal({
       role="dialog"
       aria-modal="true"
       aria-label="Редактирование видео"
-      onClick={onClose}
+      onClick={() => {
+        // Клик по фону не должен терять данные, пока идёт сохранение
+        if (!saving) onClose()
+      }}
     >
       <div
         className="w-full max-w-md bg-[#222] rounded-2xl p-6"
@@ -131,19 +135,18 @@ export default function VideoEditModal({
             <label htmlFor="edit-category" className="block text-sm text-white/50 mb-1.5">
               Категория
             </label>
-            <select
+            <Select
               id="edit-category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="fade-input w-full"
-            >
-              <option value="">Без категории</option>
-              {VIDEO_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              onChange={setCategory}
+              options={[
+                { value: '', label: 'Без категории' },
+                ...VIDEO_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
+              ]}
+              disabled={saving}
+              placeholder="Без категории"
+              ariaLabel="Категория видео"
+            />
           </div>
         </div>
 

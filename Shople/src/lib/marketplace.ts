@@ -55,3 +55,22 @@ export function extractProductId(url: string, marketplace: Marketplace): string 
 export function isKnownMarketplace(value: string | null): value is Marketplace {
   return value === 'wb' || value === 'ozon' || value === 'yandex' || value === 'kaspi'
 }
+
+/**
+ * Похоже ли значение на id товара, а не на хвост ссылки.
+ *
+ * `https://ozon.ru` — домен разрешён, но id товара в нём нет: последним
+ * сегментом оказывается «ozon.ru», и без этой проверки в `products`
+ * появлялся мусор, а кнопка «Купить» вела на несуществующий товар.
+ */
+export function isPlausibleProductId(value: string | null | undefined): boolean {
+  if (!value) return false
+
+  const id = value.trim()
+  if (!id || id.length > 64) return false
+  // Точка — признак хоста или имени файла, а не идентификатора
+  if (id.includes('.')) return false
+  if (/\s/.test(id)) return false
+
+  return /[0-9A-Za-z_-]/.test(id)
+}

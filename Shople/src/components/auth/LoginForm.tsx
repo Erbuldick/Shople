@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { safeRedirectPath } from '@/lib/safe-redirect'
 
 /** Понятные сообщения вместо сырых ошибок Supabase */
 function humanizeAuthError(message: string): string {
@@ -20,6 +21,11 @@ function humanizeAuthError(message: string): string {
   return message
 }
 
+/** После скольких неудач включается пауза. */
+const MAX_ATTEMPTS = 3
+/** Длительность паузы в секундах. */
+const LOCKOUT_SECONDS = 30
+
 export default function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -29,13 +35,27 @@ export default function LoginForm() {
   const [lockoutTime, setLockoutTime] = useState(0)
   const router = useRouter()
 
+  // Обратный отсчёт — один таймер с очисткой, а не setInterval внутри updater
+  useEffect(() => {
+    if (lockoutTime <= 0) return
+
+    const timer = setTimeout(() => {
+      setLockoutTime((prev) => Math.max(0, prev - 1))
+    }, 1000)
+
+    return () => clearTimeout(timer)
+  }, [lockoutTime])
+
+  const isLocked = lockoutTime > 0
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (failedAttempts >= 3 && lockoutTime > 0) {
+    if (isLocked) {
       setError(`Слишком много попыток. Подождите ${lockoutTime} сек.`)
       return
     }
+    if (loading) return
 
     setLoading(true)
     setError(null)
@@ -54,23 +74,9 @@ export default function LoginForm() {
       })
 
       if (signInError) {
-        setFailedAttempts((prev) => {
-          const next = prev + 1
-          if (next >= 3) {
-            setLockoutTime(30)
-            const timer = setInterval(() => {
-              setLockoutTime((prevTime) => {
-                if (prevTime <= 1) {
-                  clearInterval(timer)
-                  setFailedAttempts(0)
-                  return 0
-                }
-                return prevTime - 1
-              })
-            }, 1000)
-          }
-          return next
-        })
+        const nextAttempts = failedAttempts + 1
+        setFailedAttempts(nextAttempts)
+        if (nextAttempts >= MAX_ATTEMPTS) setLockoutTime(LOCKOUT_SECONDS)
 
         setError(humanizeAuthError(signInError.message))
         return
@@ -80,8 +86,9 @@ export default function LoginForm() {
       setLockoutTime(0)
 
       // Возвращаем туда, откуда пришли (middleware кладёт ?redirect=)
-      const redirectTo =
-        new URLSearchParams(window.location.search).get('redirect') || '/'
+      const redirectTo = safeRedirectPath(
+        new URLSearchParams(window.location.search).get('redirect')
+      )
       router.push(redirectTo)
       router.refresh()
     } catch (err) {
@@ -90,8 +97,6 @@ export default function LoginForm() {
       setLoading(false)
     }
   }
-
-  const isLocked = failedAttempts >= 3 && lockoutTime > 0
 
   return (
     <form onSubmit={handleLogin} className="space-y-5">

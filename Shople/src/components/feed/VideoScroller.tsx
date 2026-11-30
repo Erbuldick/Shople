@@ -38,14 +38,36 @@ export default function VideoScroller({
 
     const handleScroll = () => {
       const scrollTop = container.scrollTop
-      const windowHeight = container.clientHeight
-      if (windowHeight === 0) return
-      onActiveChange(Math.round(scrollTop / windowHeight))
+      if (container.clientHeight === 0) return
+
+      // Единственный источник истины — позиция скролла. Не дёргаем активный
+      // слайд из scrollToIndex: иначе панель успевала переключиться на новое
+      // видео и тут же вернуться назад, пока плавный скролл ещё не доехал.
+      //
+      // Считаем по фактическим позициям слайдов, а не по `index * height`:
+      // между карточками есть зазор, и арифметика по высоте окна с ним
+      // расходится.
+      const slides = container.children
+      if (!slides.length) return
+
+      let next = 0
+      let closest = Number.POSITIVE_INFINITY
+
+      for (let i = 0; i < slides.length; i++) {
+        const slide = slides[i] as HTMLElement
+        const distance = Math.abs(slide.offsetTop - scrollTop)
+        if (distance < closest) {
+          closest = distance
+          next = i
+        }
+      }
+
+      onActiveChange(Math.min(items.length - 1, next))
     }
 
     container.addEventListener('scroll', handleScroll, { passive: true })
     return () => container.removeEventListener('scroll', handleScroll)
-  }, [onActiveChange])
+  }, [items.length, onActiveChange])
 
   const scrollToIndex = useCallback(
     (index: number) => {
@@ -53,10 +75,12 @@ export default function VideoScroller({
       if (!container) return
       if (index < 0 || index >= items.length) return
 
-      container.scrollTo({ top: index * container.clientHeight, behavior: 'smooth' })
-      onActiveChange(index)
+      const slide = container.children[index] as HTMLElement | undefined
+      if (!slide) return
+
+      container.scrollTo({ top: slide.offsetTop, behavior: 'smooth' })
     },
-    [items.length, onActiveChange]
+    [items.length]
   )
 
   // Отдаём навигацию наружу (панель, горячие клавиши)
@@ -71,7 +95,7 @@ export default function VideoScroller({
     <div
       ref={containerRef}
       data-testid="feed-scroller"
-      className="w-full h-full overflow-y-auto bg-black scrollbar-hide"
+      className="relative w-full h-full overflow-y-auto bg-black scrollbar-hide lg:space-y-4"
       style={{ scrollSnapType: 'y mandatory' }}
     >
       {items.map((item, index) => {
@@ -84,7 +108,7 @@ export default function VideoScroller({
             key={item.id}
             data-active={index === activeIndex}
             data-index={index}
-            className="relative w-full h-full snap-start snap-always"
+            className="relative w-full h-full snap-start snap-always lg:overflow-hidden lg:rounded-[2.5rem]"
           >
             {inWindow ? (
               <FeedItem

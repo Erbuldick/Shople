@@ -1,69 +1,32 @@
 'use client'
 
-import { useCallback, useState } from 'react'
 import Link from 'next/link'
 import HlsPlayer from '@/components/player/HlsPlayer'
 import ProductCard from '@/components/product/ProductCard'
 import SocialActions from '@/components/social/SocialActions'
 import FollowButton from '@/components/social/FollowButton'
 import EridBanner from '@/components/ui/EridBanner'
-import { likeVideo, saveVideo } from '@/lib/api/social'
+import { useVideoReactions } from '@/hooks/useVideoReactions'
+import { useShareVideo } from '@/hooks/useShareVideo'
 import { trackEvent } from '@/lib/analytics'
-import { createBrowserClient } from '@/lib/supabase/client'
+import { pluralize, PLURAL_FORMS } from '@/lib/plural'
 import type { PublicVideo } from '@/lib/api/video'
 
 export default function PublicVideoPage({ video }: { video: PublicVideo }) {
-  const [likeCount, setLikeCount] = useState(video.likeCount)
-  const [saveCount, setSaveCount] = useState(video.saveCount)
-  const [liked, setLiked] = useState(video.isLiked)
-  const [saved, setSaved] = useState(video.isSaved)
+  const { liked, saved, likeCount, saveCount, toggleLike, toggleSave } = useVideoReactions({
+    id: video.id,
+    likeCount: video.likeCount,
+    saveCount: video.saveCount,
+    isLiked: video.isLiked,
+    isSaved: video.isSaved,
+  })
 
-  const requireAuth = useCallback(() => {
-    const supabase = createBrowserClient()
-    return supabase?.auth.getUser() ?? Promise.resolve({ data: { user: null } })
-  }, [])
+  const { share, notice } = useShareVideo()
 
-  const handleLike = useCallback(async (id: string) => {
-    const { data: { user } } = (await requireAuth()) as any
-    if (!user) {
-      window.location.href = `/login?redirect=${encodeURIComponent(`/video/${id}`)}`
-      return
-    }
-    try {
-      const result = await likeVideo(id)
-      setLiked(result.liked)
-      setLikeCount(result.count)
-      if (result.liked) trackEvent(id, 'video_liked')
-    } catch (e) {
-      console.warn('Like failed:', e)
-    }
-  }, [requireAuth])
-
-  const handleSave = useCallback(async (id: string) => {
-    const { data: { user } } = (await requireAuth()) as any
-    if (!user) {
-      window.location.href = `/login?redirect=${encodeURIComponent(`/video/${id}`)}`
-      return
-    }
-    try {
-      const result = await saveVideo(id)
-      setSaved(result.saved)
-      setSaveCount(result.count)
-      if (result.saved) trackEvent(id, 'video_saved')
-    } catch (e) {
-      console.warn('Save failed:', e)
-    }
-  }, [requireAuth])
-
-  const handleShare = useCallback((id: string) => {
-    trackEvent(id, 'video_shared')
-    const url = `${window.location.origin}/video/${id}`
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({ title: video.title, url }).catch(() => {})
-    } else if (typeof navigator !== 'undefined') {
-      navigator.clipboard?.writeText(url).catch(() => {})
-    }
-  }, [video.title])
+  const handleShare = () => {
+    trackEvent(video.id, 'video_shared')
+    void share(video.id, video.title)
+  }
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-white">
@@ -133,7 +96,7 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
               <div className="mb-6 space-y-2">
                 {video.products.length > 1 && (
                   <p className="text-xs text-white/35">
-                    {video.products.length} товара в этом видео
+                    {pluralize(video.products.length, PLURAL_FORMS.products)} в этом видео
                   </p>
                 )}
                 {video.products.map((item) => (
@@ -161,8 +124,8 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
                 commentCount={video.commentCount}
                 isLiked={liked}
                 isSaved={saved}
-                onLike={handleLike}
-                onSave={handleSave}
+                onLike={() => void toggleLike()}
+                onSave={() => void toggleSave()}
                 onShare={handleShare}
                 orientation="horizontal"
               />
@@ -187,6 +150,16 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
           </div>
         </div>
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-sm shadow-2xl"
+        >
+          {notice}
+        </div>
+      )}
     </div>
   )
 }

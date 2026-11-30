@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface SocialActionsProps {
   videoId: string
@@ -13,6 +13,8 @@ interface SocialActionsProps {
   onSave?: (videoId: string, saved: boolean) => void
   onShare?: (videoId: string) => void
   onReport?: (videoId: string) => void
+  /** Открыть комментарии (на мобильных — bottom-sheet) */
+  onComments?: (videoId: string) => void
   /** Глобальное состояние звука (кнопка в мобильной панели) */
   muted?: boolean
   onToggleMute?: () => void
@@ -25,6 +27,18 @@ interface SocialActionsProps {
   orientation?: 'vertical' | 'horizontal'
 }
 
+/** Пауза, защищающая от двойного тапа по одной кнопке. */
+const TAP_GUARD_MS = 400
+
+/**
+ * Кнопки социальных действий.
+ *
+ * Раньше у компонента было собственное состояние счётчиков, которое никогда
+ * не синхронизировалось с родителем: при ошибке сервера кнопка оставалась
+ * «нажатой», а при обновлении данных из SSR — показывала старое. Теперь
+ * родитель передаёт источник истины, а локальный счётчик только сглаживает
+ * задержку сети.
+ */
 export default function SocialActions({
   videoId,
   likeCount = 0,
@@ -36,6 +50,7 @@ export default function SocialActions({
   onSave,
   onShare,
   onReport,
+  onComments,
   muted = false,
   onToggleMute,
   onPrev,
@@ -47,83 +62,64 @@ export default function SocialActions({
   const [liked, setLiked] = useState(isLiked)
   const [saved, setSaved] = useState(isSaved)
   const [likeCountState, setLikeCountState] = useState(likeCount)
-  const isProcessingRef = useRef(false)
+
+  // Отдельные блокировки: общий флаг раньше глушил «Сохранить» сразу после лайка
+  const likeLockRef = useRef(false)
+  const saveLockRef = useRef(false)
+  const shareLockRef = useRef(false)
+
+  // Данные из родителя — источник истины (в т.ч. откат после ошибки)
+  useEffect(() => {
+    setLiked(isLiked)
+  }, [isLiked, videoId])
+
+  useEffect(() => {
+    setSaved(isSaved)
+  }, [isSaved, videoId])
+
+  useEffect(() => {
+    setLikeCountState(likeCount)
+  }, [likeCount, videoId])
 
   const handleLike = () => {
-    if (isProcessingRef.current) return
-    isProcessingRef.current = true
+    if (likeLockRef.current) return
+    likeLockRef.current = true
 
-    const newLiked = !liked
-    setLiked(newLiked)
-    setLikeCountState(prev => newLiked ? prev + 1 : Math.max(0, prev - 1))
+    const next = !liked
 
-    onLike?.(videoId, newLiked)
+    // Оптимистично: снимаем блокировку по таймеру, чтобы не «залипнуть»
+    setLiked(next)
+    setLikeCountState((count) => Math.max(0, count + (next ? 1 : -1)))
+    onLike?.(videoId, next)
 
     setTimeout(() => {
-      isProcessingRef.current = false
-    }, 500)
+      likeLockRef.current = false
+    }, TAP_GUARD_MS)
   }
 
   const handleSave = () => {
-    if (isProcessingRef.current) return
-    isProcessingRef.current = true
+    if (saveLockRef.current) return
+    saveLockRef.current = true
 
-    const newSaved = !saved
-    setSaved(newSaved)
-    onSave?.(videoId, newSaved)
+    const next = !saved
+    setSaved(next)
+    onSave?.(videoId, next)
 
     setTimeout(() => {
-      isProcessingRef.current = false
-    }, 500)
+      saveLockRef.current = false
+    }, TAP_GUARD_MS)
   }
 
   const handleShare = () => {
-    if (isProcessingRef.current) return
-    isProcessingRef.current = true
+    if (shareLockRef.current) return
+    shareLockRef.current = true
 
     onShare?.(videoId)
 
     setTimeout(() => {
-      isProcessingRef.current = false
-    }, 500)
+      shareLockRef.current = false
+    }, TAP_GUARD_MS)
   }
-
-  // Кнопка действия — кружок
-  const ActionButton = ({
-    active,
-    children,
-    count,
-    onClick,
-    ariaLabel,
-  }: {
-    active: boolean
-    children: React.ReactNode
-    count: number
-    onClick: () => void
-    ariaLabel: string
-  }) => (
-    <button
-      onClick={onClick}
-      className="flex flex-col items-center gap-1.5 group"
-      aria-label={ariaLabel}
-    >
-      <div className={`
-        w-14 h-14 flex items-center justify-center rounded-full transition-all duration-200
-        ${active
-          ? 'bg-[var(--accent)] text-white'
-          : 'bg-white/10 text-white/60 group-hover:bg-white/20 group-hover:text-white'
-        }
-      `}>
-        {children}
-      </div>
-      <span className={`
-        text-xs font-medium
-        ${active ? 'text-[var(--accent)]' : 'text-white/60'}
-      `}>
-        {count > 0 ? count.toLocaleString('ru-RU') : '—'}
-      </span>
-    </button>
-  )
 
   const isHorizontal = orientation === 'horizontal'
   const containerCls = isHorizontal
@@ -160,41 +156,18 @@ export default function SocialActions({
         onClick={handleLike}
         ariaLabel="Нравится"
       >
-        <svg
-          className="w-7 h-7"
-          fill={liked ? 'currentColor' : 'none'}
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-          />
-        </svg>
+        <LikeIcon filled={liked} />
       </ActionButton>
 
-      {/* Comment */}
+      {/* Comment — раньше клик ничего не делал */}
       <ActionButton
         active={false}
         count={commentCount}
-        onClick={() => {}}
+        onClick={() => onComments?.(videoId)}
+        disabled={!onComments}
         ariaLabel="Комментарии"
       >
-        <svg
-          className="w-7 h-7"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"
-          />
-        </svg>
+        <CommentIcon />
       </ActionButton>
 
       {/* Save */}
@@ -204,39 +177,12 @@ export default function SocialActions({
         onClick={handleSave}
         ariaLabel="Сохранить"
       >
-        <svg
-          className="w-7 h-7"
-          fill={saved ? 'currentColor' : 'none'}
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"
-          />
-        </svg>
+        <SaveIcon filled={saved} />
       </ActionButton>
 
       {/* Share */}
-      <ActionButton
-        active={false}
-        count={0}
-        onClick={handleShare}
-        ariaLabel="Поделиться"
-      >
-        <svg
-          className="w-7 h-7"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          strokeWidth={1.5}
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 15V4" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M8.5 7.5L12 4l3.5 3.5" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
-        </svg>
+      <ActionButton active={false} count={0} onClick={handleShare} ariaLabel="Поделиться">
+        <ShareIcon />
       </ActionButton>
 
       {/* Report — если передан onReport */}
@@ -247,17 +193,13 @@ export default function SocialActions({
           aria-label="Пожаловаться"
           title="Пожаловаться на видео"
         >
-          <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
-            <circle cx="12" cy="5" r="2.4" />
-            <circle cx="12" cy="12" r="2.4" />
-            <circle cx="12" cy="19" r="2.4" />
-          </svg>
+          <ReportIcon />
         </button>
       )}
 
       {/* Navigation arrows */}
       {(onPrev || onNext) && (
-        <div className="flex flex-col gap-4">
+        <div className={isHorizontal ? 'flex flex-row gap-4' : 'flex flex-col gap-4'}>
           <button
             onClick={onPrev}
             disabled={!canPrev || !onPrev}
@@ -265,9 +207,7 @@ export default function SocialActions({
             aria-label="Предыдущее видео"
             title="Предыдущее видео"
           >
-            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 15l7-7 7 7" />
-            </svg>
+            <ChevronUpIcon />
           </button>
           <button
             onClick={onNext}
@@ -276,12 +216,141 @@ export default function SocialActions({
             aria-label="Следующее видео"
             title="Следующее видео"
           >
-            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 9l-7 7-7-7" />
-            </svg>
+            <ChevronDownIcon />
           </button>
         </div>
       )}
     </div>
+  )
+}
+
+function ActionButton({
+  active,
+  children,
+  count,
+  onClick,
+  ariaLabel,
+  disabled = false,
+}: {
+  active: boolean
+  children: React.ReactNode
+  count: number
+  onClick: () => void
+  ariaLabel: string
+  disabled?: boolean
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="flex flex-col items-center gap-1.5 group disabled:cursor-default"
+      aria-label={ariaLabel}
+    >
+      <div
+        className={`
+        w-14 h-14 flex items-center justify-center rounded-full transition-all duration-200
+        ${
+          active
+            ? 'bg-[var(--accent)] text-white'
+            : 'bg-white/10 text-white/60 group-hover:bg-white/20 group-hover:text-white'
+        }
+        ${disabled ? 'opacity-60' : ''}
+      `}
+      >
+        {children}
+      </div>
+      <span
+        className={`
+        text-xs font-medium
+        ${active ? 'text-[var(--accent)]' : 'text-white/60'}
+      `}
+      >
+        {count > 0 ? count.toLocaleString('ru-RU') : '—'}
+      </span>
+    </button>
+  )
+}
+
+function LikeIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      className="w-7 h-7"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={1.5}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+      />
+    </svg>
+  )
+}
+
+function CommentIcon() {
+  return (
+    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"
+      />
+    </svg>
+  )
+}
+
+function SaveIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      className="w-7 h-7"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={1.5}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"
+      />
+    </svg>
+  )
+}
+
+function ShareIcon() {
+  return (
+    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 15V4" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8.5 7.5L12 4l3.5 3.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5" />
+    </svg>
+  )
+}
+
+function ReportIcon() {
+  return (
+    <svg className="w-7 h-7" fill="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <circle cx="12" cy="5" r="2.4" />
+      <circle cx="12" cy="12" r="2.4" />
+      <circle cx="12" cy="19" r="2.4" />
+    </svg>
+  )
+}
+
+function ChevronUpIcon() {
+  return (
+    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 15l7-7 7 7" />
+    </svg>
+  )
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 9l-7 7-7-7" />
+    </svg>
   )
 }

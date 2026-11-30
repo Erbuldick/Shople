@@ -4,6 +4,7 @@ import { useVideoVisibility } from './useVideoVisibility'
 
 let lastCallback: IntersectionObserverCallback | null = null
 let disconnectSpy: ReturnType<typeof vi.fn>
+let observerCount = 0
 
 /** Минимальная реализация IntersectionObserver для jsdom. */
 class MockIntersectionObserver implements IntersectionObserver {
@@ -12,6 +13,7 @@ class MockIntersectionObserver implements IntersectionObserver {
   readonly thresholds: ReadonlyArray<number> = []
 
   constructor(callback: IntersectionObserverCallback) {
+    observerCount++
     lastCallback = callback
   }
 
@@ -45,6 +47,7 @@ function emitIntersection(isIntersecting: boolean) {
 describe('useVideoVisibility', () => {
   beforeEach(() => {
     lastCallback = null
+    observerCount = 0
     disconnectSpy = vi.fn()
     vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
   })
@@ -106,6 +109,29 @@ describe('useVideoVisibility', () => {
     unmount()
 
     expect(disconnectSpy).toHaveBeenCalled()
+  })
+
+  it('не пересоздаёт наблюдатель при новых колбэках', () => {
+    const { rerender } = render(<Video onVisible={vi.fn()} onHidden={vi.fn()} />)
+    expect(observerCount).toBe(1)
+
+    rerender(<Video onVisible={vi.fn()} onHidden={vi.fn()} />)
+
+    // Пересоздание наблюдателя на каждый ререндер дёргало видео
+    expect(observerCount).toBe(1)
+  })
+
+  it('после ререндера вызывает актуальный колбэк', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+
+    const { rerender } = render(<Video onVisible={first} onHidden={vi.fn()} />)
+    rerender(<Video onVisible={second} onHidden={vi.fn()} />)
+
+    emitIntersection(true)
+
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledTimes(1)
   })
 
   it('не создаёт наблюдатель без привязанного элемента', () => {

@@ -1,12 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import VideoScroller from './VideoScroller'
 import VideoActions from './VideoActions'
 import InfoPanel, { type InfoTab } from './InfoPanel'
 import ReportModal from '@/components/ui/ReportModal'
 import { useFeedSound } from '@/hooks/useFeedSound'
 import { useFeedHotkeys } from '@/hooks/useFeedHotkeys'
+import { useFeedPagination } from '@/hooks/useFeedPagination'
+import { useShareVideo } from '@/hooks/useShareVideo'
 import { trackEvent } from '@/lib/analytics'
 import type { FeedItemData } from '@/types'
 
@@ -16,37 +18,74 @@ interface FeedStageProps {
   sort?: 'recent' | 'trending'
 }
 
-/** За сколько слайдов до конца начинать подгрузку. */
-const PRELOAD_AHEAD = 3
-
 /**
  * Сцена ленты: слева скроллер видео, справа фиксированная панель.
  * Листается только видео; панель остаётся на месте и меняет содержимое.
  */
 export default function FeedStage({ items: initialItems, initialNextOffset = null, sort = 'recent' }: FeedStageProps) {
-  const [items, setItems] = useState<FeedItemData[]>(initialItems)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [nextOffset, setNextOffset] = useState<number | null>(initialNextOffset)
   const [reportVideoId, setReportVideoId] = useState<string | null>(null)
-  const [commentCount, setCommentCount] = useState(initialItems[0]?.commentCount ?? 0)
-  const [activeTab, setActiveTab] = useState<InfoTab>(
-    (initialItems[0]?.products?.length ?? 0) > 0 ? 'products' : 'comments'
+  // Вкладка запоминается для конкретного видео. Пока её нет — берём
+  // вкладку по умолчанию из данных, без промежуточного рендера с чужой
+  // вкладкой (эффект успевал показать «Товаров пока нет» и тут же
+  // переключиться на комментарии).
+  const [tabSelection, setTabSelection] = useState<{ videoId: string; tab: InfoTab } | null>(null)
+  // Счётчики комментариев по id: при листании не показываем счётчик
+  // предыдущего видео, пока не пришёл ответ.
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>(() =>
+    initialItems[0] ? { [initialItems[0].id]: initialItems[0].commentCount ?? 0 } : {}
   )
-  const loadingRef = useRef(false)
+
   const scrollToRef = useRef<((index: number) => void) | null>(null)
   const playerControlsRef = useRef<{ togglePlay: () => void } | null>(null)
 
+  const { items, nextOffset } = useFeedPagination({
+    initialItems,
+    initialNextOffset,
+    sort,
+    activeIndex,
+  })
+
   const { muted, setMuted, toggleMute } = useFeedSound()
+  const { share, notice } = useShareVideo()
 
   const activeItem = items[activeIndex]
+  const activeTab: InfoTab = activeItem
+    ? tabSelection?.videoId === activeItem.id
+      ? tabSelection.tab
+      : (activeItem.products?.length ?? 0) > 0
+        ? 'products'
+        : 'comments'
+    : 'comments'
+  const commentCount = activeItem
+    ? commentCounts[activeItem.id] ?? activeItem.commentCount ?? 0
+    : 0
 
-  // При листании панель показывает данные нового видео
-  useEffect(() => {
-    if (!activeItem) return
-    setCommentCount(activeItem.commentCount ?? 0)
-    setActiveTab((activeItem.products?.length ?? 0) > 0 ? 'products' : 'comments')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeItem?.id])
+  const handleTabChange = useCallback(
+    (tab: InfoTab) => {
+      if (!activeItem) return
+      setTabSelection({ videoId: activeItem.id, tab })
+    },
+    [activeItem]
+  )
+
+  const handleCommentCountChange = useCallback(
+    (count: number) => {
+      if (!activeItem) return
+      setCommentCounts((prev) =>
+        prev[activeItem.id] === count ? prev : { ...prev, [activeItem.id]: count }
+      )
+    },
+    [activeItem]
+  )
+
+  const handleShare = useCallback(
+    (videoId: string) => {
+      trackEvent(videoId, 'video_shared')
+      void share(videoId, 'Shople')
+    },
+    [share]
+  )
 
   useFeedHotkeys({
     onNext: () => scrollToRef.current?.(activeIndex + 1),
@@ -55,50 +94,11 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
     onTogglePlay: () => playerControlsRef.current?.togglePlay(),
   })
 
-  // Подгрузка следующей страницы, когда пользователь приблизился к концу
-  useEffect(() => {
-    if (nextOffset === null) return
-    if (activeIndex < items.length - PRELOAD_AHEAD) return
-    if (loadingRef.current) return
-
-    loadingRef.current = true
-
-    fetch(`/api/feed?sort=${sort}&offset=${nextOffset}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { items?: FeedItemData[]; nextOffset?: number | null } | null) => {
-        if (!data?.items?.length) {
-          setNextOffset(null)
-          return
-        }
-        setItems((prev) => {
-          const seen = new Set(prev.map((i) => i.id))
-          const fresh = data.items!.filter((i) => !seen.has(i.id))
-          return fresh.length ? [...prev, ...fresh] : prev
-        })
-        setNextOffset(data.nextOffset ?? null)
-      })
-      .catch(() => {
-        // Сеть недоступна — попробуем при следующем скролле
-      })
-      .finally(() => {
-        loadingRef.current = false
-      })
-  }, [activeIndex, items.length, nextOffset, sort])
-
-  const handleShare = useCallback((videoId: string) => {
-    trackEvent(videoId, 'video_shared')
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator
-        .share({ title: 'Shople', url: `${window.location.origin}/video/${videoId}` })
-        .catch(() => {})
-    }
-  }, [])
-
   return (
     <div className="flex h-screen w-full bg-black">
       {/* Центр: «экран телефона» + кнопки справа от него */}
       <div className="flex flex-1 min-w-0 items-center justify-center lg:gap-4 lg:px-4">
-        <div className="relative w-full h-full lg:h-[calc(100vh-2rem)] lg:w-auto lg:aspect-[9/16] lg:flex-shrink-0 lg:overflow-hidden lg:rounded-[2rem] lg:shadow-2xl">
+        <div className="relative w-full h-full lg:h-[calc(100vh-2rem)] lg:w-auto lg:aspect-[9/16] lg:flex-shrink-0 lg:overflow-hidden lg:rounded-[2.5rem] lg:shadow-2xl">
           <VideoScroller
             items={items}
             activeIndex={activeIndex}
@@ -113,7 +113,10 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
 
         {activeItem && (
           <div className="hidden lg:flex h-[calc(100vh-2rem)] flex-shrink-0">
+            {/* key: при листании состояние лайка/сохранения относится к своему видео.
+                Без него ответ по предыдущему видео попадал в счётчики нового. */}
             <VideoActions
+              key={activeItem.id}
               item={{
                 id: activeItem.id,
                 likeCount: activeItem.likeCount ?? 0,
@@ -126,11 +129,11 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
               onToggleMute={toggleMute}
               onShare={handleShare}
               onReport={setReportVideoId}
-              onComments={() => setActiveTab('comments')}
+              onComments={() => handleTabChange('comments')}
               onPrev={() => scrollToRef.current?.(activeIndex - 1)}
               onNext={() => scrollToRef.current?.(activeIndex + 1)}
               canPrev={activeIndex > 0}
-              canNext={activeIndex < items.length - 1}
+              canNext={activeIndex < items.length - 1 || nextOffset !== null}
             />
           </div>
         )}
@@ -148,9 +151,19 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
             products={activeItem.products ?? []}
             commentCount={commentCount}
             activeTab={activeTab}
-            onTabChange={setActiveTab}
-            onCommentCountChange={setCommentCount}
+            onTabChange={handleTabChange}
+            onCommentCountChange={handleCommentCountChange}
           />
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-sm shadow-2xl"
+        >
+          {notice}
         </div>
       )}
 
