@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@/lib/supabase/client";
 import AvatarUploader from "@/components/profile/AvatarUploader";
+import LoginHistorySection from "@/components/profile/LoginHistorySection";
 
 // ─── Типы ───────────────────────────────────────────────────────────
 interface NotificationSettings {
@@ -860,6 +861,7 @@ export default function ProfileSettings() {
       <div className="space-y-6 max-w-2xl">
         <ProfileSection onSave={handleProfileSave} />
         <SecuritySection onPasswordChange={handlePasswordChange} />
+        <LoginHistorySection />
         <NotificationsSection
           settings={notifications}
           onChange={handleNotificationsChange}

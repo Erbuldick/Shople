@@ -7,7 +7,15 @@
  * проще проверить юнит-тестом, чем middleware.
  */
 
-const PUBLIC_PAGES = new Set(['/', '/login', '/register', '/trending', '/explore'])
+const PUBLIC_PAGES = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/auth/forgot',
+  '/auth/reset',
+  '/trending',
+  '/explore',
+])
 
 /**
  * Служебные файлы: сгенерированные Next metadata routes и статика.

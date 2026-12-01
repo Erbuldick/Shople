@@ -16,32 +16,19 @@ const supabaseHost = supabaseHostname()
 
 const isProd = process.env.NODE_ENV === 'production'
 
-// CSP: 'unsafe-inline' нужен для inline-скриптов Next; nonce — отдельная задача.
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' https: blob:",
-  "font-src 'self' data:",
-  "style-src 'self' 'unsafe-inline'",
-  "script-src 'self' 'unsafe-inline'" + (isProd ? '' : " 'unsafe-eval'"),
-  [
-    "connect-src 'self'",
-    'https://*.supabase.co',
-    'wss://*.supabase.co',
-    ...(isProd ? [] : ['ws://localhost:*', 'http://localhost:*']),
-  ].join(' '),
-].join('; ')
-
+// Заголовки безопасности, которые не зависят от запроса.
+// CSP здесь больше не задаётся: она требует nonce на каждый ответ и живёт
+// в middleware (src/lib/security/csp.ts + src/middleware.ts). Раньше статическая
+// политика разрешала script-src 'unsafe-inline', то есть любой внедрённый
+// инлайн-скрипт выполнялся.
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  },
   ...(isProd
     ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
     : []),
