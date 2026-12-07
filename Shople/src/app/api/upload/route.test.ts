@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { MAX_POSTER_SIZE_BYTES, MAX_VIDEO_SIZE_BYTES, MAX_VIDEO_SIZE_MB } from '@/lib/constants'
 
@@ -431,5 +431,97 @@ describe('POST /api/upload', () => {
       expect(state.removeCalls.some((path) => path.includes('/posters/'))).toBe(true)
       expect(state.removeCalls.some((path) => !path.includes('/posters/'))).toBe(true)
     })
+  })
+})
+
+/**
+ * Видео уходят в Cloudflare R2, когда заданы его переменные.
+ *
+ * Это главный смысл переезда: трафик просмотров больше не расходует квоту
+ * Supabase. Проверяем и обратную сторону — что без ключей R2 маршрут
+ * по-прежнему пишет в Supabase Storage (тесты выше).
+ */
+describe('POST /api/upload → R2', () => {
+  const R2_KEYS = [
+    'R2_ACCOUNT_ID',
+    'R2_ACCESS_KEY_ID',
+    'R2_SECRET_ACCESS_KEY',
+    'R2_BUCKET',
+    'R2_PUBLIC_BASE_URL',
+  ] as const
+
+  const fetchMock = vi.fn()
+
+  function enableR2() {
+    process.env.R2_ACCOUNT_ID = 'acc'
+    process.env.R2_ACCESS_KEY_ID = 'key'
+    process.env.R2_SECRET_ACCESS_KEY = 'secret'
+    process.env.R2_BUCKET = 'shople-videos'
+    process.env.R2_PUBLIC_BASE_URL = 'https://pub-test.r2.dev'
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.tables = {}
+    state.uploadError = null
+    state.videoInsertError = null
+    state.productInsertError = null
+    state.videoInsert = null
+    state.videoProductInserts = []
+    state.uploadPaths = []
+    state.removeCalls = []
+    state.posterUploadError = null
+    state.user = { id: `u-${Math.random().toString(36).slice(2)}` }
+
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => '' })
+    vi.stubGlobal('fetch', fetchMock)
+    enableR2()
+  })
+
+  afterEach(() => {
+    for (const key of R2_KEYS) delete process.env[key]
+    vi.unstubAllGlobals()
+  })
+
+  it('видео уходит в R2, а в базу пишется адрес R2', async () => {
+    const res = await POST(makeRequest({ description: 'Ролик в R2' }))
+
+    expect(res.status).toBe(200)
+
+    const putCall = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'PUT')
+    expect(putCall).toBeTruthy()
+
+    const [url, init] = putCall as [string, RequestInit]
+    expect(url).toContain('acc.r2.cloudflarestorage.com/shople-videos/')
+    expect((init.headers as Record<string, string>).Authorization).toContain('AWS4-HMAC-SHA256')
+
+    expect(state.videoInsert?.hls_url).toMatch(/^https:\/\/pub-test\.r2\.dev\//)
+    // В Supabase Storage видео не пишем — только обложку, и только если она есть
+    expect(state.uploadPaths).toHaveLength(0)
+  })
+
+  it('ошибка R2 → 500 без внутренних деталей и без записи в базу', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 403, text: async () => 'SignatureDoesNotMatch' })
+
+    const res = await POST(makeRequest())
+    const body = await res.json()
+
+    expect(res.status).toBe(500)
+    expect(body.error).not.toContain('SignatureDoesNotMatch')
+    expect(state.videoInsert).toBeNull()
+  })
+
+  it('сбой вставки в базу удаляет объект из R2', async () => {
+    state.videoInsertError = { message: 'insert failed' }
+
+    const res = await POST(makeRequest())
+
+    expect(res.status).toBe(500)
+    const deleteCall = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit)?.method === 'DELETE'
+    )
+    expect(deleteCall).toBeTruthy()
+    expect((deleteCall as [string])[0]).toContain('acc.r2.cloudflarestorage.com/shople-videos/')
   })
 })

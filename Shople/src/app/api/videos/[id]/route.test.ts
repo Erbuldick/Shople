@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 /**
@@ -134,5 +134,96 @@ describe('DELETE /api/videos/[id]', () => {
     const res = await DELETE(request, { params })
 
     expect(res.status).toBe(200)
+  })
+})
+
+/**
+ * Видео из R2 удаляются через S3 API, а не через Supabase Storage: записи,
+ * созданные до переезда, и после него лежат в разных местах, и маршрут
+ * определяет хранилище по домену в `hls_url`.
+ */
+describe('DELETE /api/videos/[id] → видео в R2', () => {
+  const R2_KEYS = [
+    'R2_ACCOUNT_ID',
+    'R2_ACCESS_KEY_ID',
+    'R2_SECRET_ACCESS_KEY',
+    'R2_BUCKET',
+    'R2_PUBLIC_BASE_URL',
+  ] as const
+
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.user = { id: 'u1' }
+    state.deleteError = null
+    state.removeError = null
+    state.removeCalls = []
+
+    process.env.R2_ACCOUNT_ID = 'acc'
+    process.env.R2_ACCESS_KEY_ID = 'key'
+    process.env.R2_SECRET_ACCESS_KEY = 'secret'
+    process.env.R2_BUCKET = 'shople-videos'
+    process.env.R2_PUBLIC_BASE_URL = 'https://pub-test.r2.dev'
+
+    state.video = {
+      id: 'video-1',
+      creator_id: 'u1',
+      hls_url: 'https://pub-test.r2.dev/u1/123-clip.mp4',
+      thumbnail_url: `${BASE}/u1/posters/poster-456.jpg`,
+    }
+
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValue({ ok: true, status: 204, text: async () => '' })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    for (const key of R2_KEYS) delete process.env[key]
+    vi.unstubAllGlobals()
+  })
+
+  it('видео удаляется из R2, обложка — из Supabase Storage', async () => {
+    const res = await DELETE(request, { params })
+    const json = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(json.storageCleaned).toBe(true)
+
+    // R2 — через S3 API
+    const deleteCall = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit)?.method === 'DELETE'
+    )
+    expect(deleteCall).toBeTruthy()
+    expect((deleteCall as [string])[0]).toContain(
+      'acc.r2.cloudflarestorage.com/shople-videos/u1/123-clip.mp4'
+    )
+
+    // Обложка остаётся в Supabase Storage
+    expect(state.removeCalls).toEqual([['u1/posters/poster-456.jpg']])
+  })
+
+  it('ошибка R2 не мешает удалить запись и обложку', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500, text: async () => 'internal' })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const res = await DELETE(request, { params })
+
+    expect(res.status).toBe(200)
+    expect(state.removeCalls).toEqual([['u1/posters/poster-456.jpg']])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('старое видео из Supabase удаляется прежним способом', async () => {
+    state.video = {
+      ...state.video,
+      hls_url: `${BASE}/u1/123-clip.mp4`,
+    }
+
+    await DELETE(request, { params })
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(state.removeCalls).toEqual([['u1/123-clip.mp4', 'u1/posters/poster-456.jpg']])
   })
 })

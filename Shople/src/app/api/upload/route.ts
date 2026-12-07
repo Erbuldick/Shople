@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+﻿import { NextRequest, NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
@@ -27,10 +27,18 @@ import {
   isAllowedPosterType,
   posterFileName,
 } from '@/lib/poster'
+import {
+  removeVideo,
+  saveVideo,
+  SUPABASE_BUCKET,
+  VideoStorageError,
+  type VideoStorageProvider,
+} from '@/lib/video-storage'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+// Бакет нужен только для обложек: сами видео уходят в R2 (см. lib/video-storage)
 const STORAGE_BUCKET = 'Videos'
 const UPLOAD_LIMIT = 10 // загрузок
 const UPLOAD_WINDOW_MS = 60 * 60 * 1000 // в час
@@ -131,38 +139,30 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // --- Загрузка файла в Storage: путь всегда <user_id>/<file> ---
-    const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const storagePath = `${user.id}/${Date.now()}-${safeFileName}`
+    // --- Загрузка файла: ключ всегда <user_id>/<file> ---
+    // Провайдер выбирается по env: R2 (видео вне квоты Supabase) или прежний
+    // Supabase Storage, если ключей R2 нет.
     const fileBuffer = Buffer.from(await file.arrayBuffer())
 
-    const { error: uploadError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(storagePath, fileBuffer, {
-        cacheControl: '3600',
-        upsert: false,
+    let stored: { url: string; key: string; provider: VideoStorageProvider }
+    try {
+      stored = await saveVideo({
+        supabase,
+        userId: user.id,
+        fileName: file.name,
+        body: fileBuffer,
         contentType: file.type || 'video/mp4',
       })
-
-    if (uploadError) {
-      logAndSanitize(uploadError, 'internal', 'upload-storage')
-      const message = uploadError.message?.includes('Bucket not found')
-        ? `Storage bucket «${STORAGE_BUCKET}» не найден — создайте его в Supabase → Storage`
-        : publicError('internal')
+    } catch (error) {
+      logAndSanitize(error, 'internal', 'upload-storage')
+      const message =
+        error instanceof VideoStorageError && error.message.includes('Bucket not found')
+          ? `Storage bucket «${SUPABASE_BUCKET}» не найден — создайте его в Supabase → Storage`
+          : publicError('internal')
       return NextResponse.json({ error: message }, { status: 500 })
     }
 
-    const { data: urlData } = supabase.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(storagePath)
-
-    if (!urlData?.publicUrl) {
-      await removeStorageObject(supabase, storagePath)
-      return NextResponse.json(
-        { error: 'Не удалось получить публичный URL файла' },
-        { status: 500 }
-      )
-    }
+    const { url: videoUrl, key: storagePath, provider } = stored
 
     // --- Обложка (кадр из видео, снят в браузере) ---
     // Необязательна: не прошла проверку — загрузка продолжается без неё.
@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
         title,
         description,
         category,
-        hls_url: urlData.publicUrl,
+        hls_url: videoUrl,
         thumbnail_url: posterUrl,
         status: 'draft',
       })
@@ -185,8 +185,9 @@ export async function POST(req: NextRequest) {
 
     if (videoError || !videoRow) {
       logAndSanitize(videoError, 'internal', 'upload-video')
-      // Файлы уже в Storage — без этого они остаются сиротами и занимают место
-      await removeStorageObject(supabase, storagePath)
+      // Файл уже загружен — без этого он остаётся сиротой и занимает место.
+      // Видео удаляем тем провайдером, которым загрузили; обложка всегда в Storage.
+      await removeVideoSafely(supabase, storagePath, provider)
       if (posterPath) await removeStorageObject(supabase, posterPath)
       return NextResponse.json(
         { error: publicError('internal') },
@@ -345,6 +346,22 @@ async function removeStorageObject(supabase: SupabaseClient, path: string): Prom
     if (error) console.warn('Storage cleanup failed:', error.message)
   } catch (e) {
     console.warn('Storage cleanup threw:', e)
+  }
+}
+
+/**
+ * Откат загрузки видео: удаляем у того провайдера, куда писали.
+ * Ошибка удаления только логируется — ответ пользователю уже сформирован.
+ */
+async function removeVideoSafely(
+  supabase: SupabaseClient,
+  key: string,
+  provider: VideoStorageProvider
+): Promise<void> {
+  try {
+    await removeVideo(supabase, key, provider)
+  } catch (e) {
+    console.warn('Video cleanup threw:', e)
   }
 }
 

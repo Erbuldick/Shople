@@ -3,6 +3,11 @@ import { revalidateTag } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { isKnownCategory } from '@/lib/categories'
 import { logAndSanitize, publicError } from '@/lib/sanitize-error'
+import {
+  removeVideo,
+  videoObjectFromUrl,
+  type VideoObjectRef,
+} from '@/lib/video-storage'
 
 export const runtime = 'nodejs'
 
@@ -127,11 +132,23 @@ export async function DELETE(
     return NextResponse.json({ error: publicError('bad_request') }, { status: 400 })
   }
 
-  // Очищаем файлы в Storage (best-effort: не блокируем удаление записи).
-  // Обложка лежит отдельным объектом — без неё место не освобождается.
-  const storagePaths = [existing.hls_url, existing.thumbnail_url]
-    .map((url) => extractStoragePath(url))
-    .filter((path): path is string => path !== null)
+  // Очищаем файлы в хранилище (best-effort: не блокируем удаление записи).
+  // Видео может лежать в R2 (новые) или в Supabase Storage (старые), обложка —
+  // всегда в Storage, поэтому группируем по провайдеру, а не по типу файла.
+  const refs = [existing.hls_url, existing.thumbnail_url]
+    .map((url) => videoObjectFromUrl(url))
+    .filter((ref): ref is VideoObjectRef => ref !== null)
+
+  const r2Keys = refs.filter((ref) => ref.provider === 'r2').map((ref) => ref.key)
+  const storagePaths = refs.filter((ref) => ref.provider === 'supabase').map((ref) => ref.key)
+
+  for (const key of r2Keys) {
+    try {
+      await removeVideo(supabase, key, 'r2')
+    } catch (error) {
+      console.warn('R2 cleanup failed:', error instanceof Error ? error.message : error)
+    }
+  }
 
   if (storagePaths.length > 0) {
     const { error: storageError } = await supabase.storage
@@ -144,24 +161,10 @@ export async function DELETE(
   }
 
   revalidateTag('feed')
-  return NextResponse.json({ success: true, storageCleaned: storagePaths.length > 0 })
+  return NextResponse.json({
+    success: true,
+    storageCleaned: refs.length > 0,
+  })
 }
 
 const STORAGE_BUCKET = 'Videos'
-const PUBLIC_MARKER = `/storage/v1/object/public/${STORAGE_BUCKET}/`
-
-/** Достаёт путь файла в bucket из публичного URL. null — если URL не наш. */
-function extractStoragePath(url: string | null): string | null {
-  if (!url) return null
-  const index = url.indexOf(PUBLIC_MARKER)
-  if (index === -1) return null
-
-  const rawPath = url.slice(index + PUBLIC_MARKER.length).split('?')[0]
-  if (!rawPath) return null
-
-  try {
-    return decodeURIComponent(rawPath)
-  } catch {
-    return rawPath
-  }
-}
