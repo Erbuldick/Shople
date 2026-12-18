@@ -54,3 +54,6 @@ render.yaml
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Временный файл с текстом коммита (PowerShell плохо переносит многострочные сообщения)
+.git-commit-msg.tmp
