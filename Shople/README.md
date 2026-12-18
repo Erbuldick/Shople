@@ -1,232 +1,364 @@
-# 📱 Shople — Shoppable Video Marketplace
+﻿# Shople — видеомаркетплейс
 
 [![CI](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml/badge.svg)](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml)
 
-Video-first marketplace where each short vertical video (9:16) is linked to a marketplace product. Users watch videos → see product cards → click "Buy" → opens product in marketplace app (WB/Ozon/Yandex Market/Kaspi).
+Короткие вертикальные видео (9:16), в каждом — товары маркетплейсов. Зритель
+листает ленту, видит карточку товара и переходит в магазин; автор загружает
+ролик, привязывает товары и видит, что реально приносит переходы.
 
-## 🧭 С чего начать (для агента и для человека)
+Стек: **Next.js 15 (App Router) · React 19 · TypeScript · Tailwind · Supabase ·
+Cloudflare R2 · hls.js · Vitest · Playwright**.
 
-| Что | Файл |
-|---|---|
-| Инструкция для агента, запреты, проверки | [`AGENTS.md`](AGENTS.md) |
-| Где мы сейчас | [`docs/process/status.md`](docs/process/status.md) |
-| План и приоритеты | [`docs/process/roadmap.md`](docs/process/roadmap.md) |
-| Правила работы, гейты, коммиты | [`docs/process/rules.md`](docs/process/rules.md) |
-| Индекс спек | [`docs/specs/README.md`](docs/specs/README.md) |
+---
 
-## 🚀 Quick Start
+## Содержание
 
-### Prerequisites
-- Node.js 18+
-- npm or yarn
-- Supabase account (free tier)
+- [Что это](#что-это)
+- [Быстрый старт](#быстрый-старт)
+- [Архитектура](#архитектура)
+- [Возможности](#возможности)
+- [Структура проекта](#структура-проекта)
+- [HTTP API](#http-api)
+- [Данные](#данные)
+- [Переменные окружения](#переменные-окружения)
+- [Команды](#команды)
+- [Тесты](#тесты)
+- [Безопасность](#безопасность)
+- [Деплой](#деплой)
+- [Документация](#документация)
+- [Статус и ограничения](#статус-и-ограничения)
 
-### Installation
+---
+
+## Что это
+
+Две половины продукта:
+
+**Зритель** — публичная лента `/`, «Топ» `/trending`, поиск `/explore`,
+страницы видео `/video/[id]` и профили авторов `/profile/[id]`. Видео листается
+свайпом/колесом/клавишами, звук общий на всю ленту, товары сгруппированы по
+маркетплейсам (WB, Ozon, Яндекс Маркет, Kaspi).
+
+**Автор** — кабинет `/profile`: дашборд (просмотры, клики, конверсия, переходы
+по товарам), «Мои видео» с модерацией и редактором товаров, загрузка, настройки
+профиля и безопасности.
+
+---
+
+## Быстрый старт
+
+### Требования
+
+- Node.js 22 (в CI и на Render используется 22);
+- аккаунт Supabase;
+- для загрузки видео — бакет Cloudflare R2 (необязательно: без ключей R2
+  приложение пишет видео в Supabase Storage, см. [Переменные окружения](#переменные-окружения)).
+
+### Установка
+
 ```bash
-# Clone repository
-git clone https://github.com/YOUR_USERNAME/shople.git
-cd shople
+git clone git@github.com:Erbuldick/Shople.git
+cd Shople
 
-# Install dependencies
-npm install
+npm ci
 
-# Set up environment variables
+# окружение
 cp .env.local.example .env.local
-# Edit .env.local with your Supabase credentials
+# заполните NEXT_PUBLIC_SUPABASE_URL и NEXT_PUBLIC_SUPABASE_ANON_KEY
 
-# Run development server
+# схема БД: примените миграции 001–024 по порядку
+# (Supabase → SQL Editor, либо `supabase db push` при использовании CLI)
+
 npm run dev
 ```
 
-Visit http://localhost:3000
+Откройте http://localhost:3000.
 
-## 📁 Project Structure
+### Первый вход
+
+Аккаунт создаётся на `/register`. Пароль — от 10 символов с буквами и цифрами.
+Если включено подтверждение email, вход возможен только после перехода по
+ссылке из письма.
+
+---
+
+## Архитектура
+
+```
+Браузер
+  │
+  ├─ Next.js (App Router, SSR)
+  │    ├─ серверные компоненты → src/lib/api/*  ← единственное место запросов к БД
+  │    ├─ middleware: сессия Supabase + CSP с nonce + проверка Origin (CSRF)
+  │    └─ /api/*: мутации, загрузка, auth
+  │
+  ├─ Supabase ── Postgres + RLS, Auth, Storage (обложки, аватары)
+  │
+  └─ Cloudflare R2 ── видео (S3 API, подпись SigV4, egress бесплатный)
+```
+
+Несколько решений, которые стоит знать до правок:
+
+| Решение | Почему так |
+|---|---|
+| Данные читаются в `src/lib/api/*` | Единственная точка запросов: RLS, типы и обработка ошибок в одном месте |
+| Лента кэшируется `unstable_cache` с тегом `feed` | Мутации вызывают `revalidateTag('feed')`; страницы `/` и `/trending` — `force-dynamic`, чтобы недоступная БД не ломала `next build` |
+| Видео в R2, картинки в Supabase Storage | Видео съедало квоту Supabase и блокировало проект целиком (`402`); обложки и аватары лёгкие |
+| Auth через собственные маршруты `/api/auth/*` | Только так работают лимиты по IP, CAPTCHA и журнал входов; прямой вызов Supabase из форм обходил их |
+| Плеер гибридный | MP4 играет нативно, HLS — через hls.js (динамический импорт) |
+
+---
+
+## Возможности
+
+### Лента и просмотр
+
+- Полноэкранные видео 9:16, снап-скролл, автовоспроизведение активного кадра.
+- Глобальный звук: состояние переживает листание и перезагрузку.
+- Горячие клавиши: `Space` — пауза, `↑`/`↓` — листание, `M` — звук.
+- Лайки, сохранения (`video_saves`), шеринг, комментарии (лимит 10/мин).
+- Жалобы на видео с причиной, автоскрытие при 3 жалобах.
+- Карточка «Товары / Комментарии» до низа экрана, тонкая прокрутка внутри.
+- Скелетоны, повторяющие раскладку страницы (ничего не прыгает при загрузке).
+
+### Товары
+
+- До **5 товаров каждого маркетплейса**, максимум **25 на видео**.
+- Группировка в «облачка» по маркетплейсам: брендовый цвет, бейдж и счётчик.
+- Порядок меняется стрелками ↑/↓; облачка строятся по первому товару группы.
+- Автор задаёт название, цену, фото и партнёрскую ссылку (Mobzio) — они живут
+  в `video_products.display_*`, каталог `products` общий и не редактируется из клиента.
+
+### Кабинет автора
+
+- Дашборд: просмотры, клики, конверсия, число видео.
+- «Переходы в магазины» за 30 дней: топ товаров, доля полосой, дата последнего клика.
+- «Мои видео»: статусы, публикация, отклонение с причиной, удаление.
+- Редактор: описание, категория, товары (добавление, правка, отвязка, порядок).
+- Настройки: имя, био, аватар (браузер режет в 512×512), смена пароля,
+  история входов и «Выйти на всех устройствах».
+
+### Платформа
+
+- **Модерация:** загрузка в `draft`, публикация автором, отзыв, жалобы.
+- **SEO:** `robots.txt`, `sitemap.xml`, JSON-LD `VideoObject` + `Product` с экранированием UGC.
+- **Доступность:** один `main`, ссылка «К основному содержимому», клавиатурная
+  навигация по вкладкам, `aria-pressed`, живой регион, `prefers-reduced-motion`.
+- **Устойчивость:** ошибка загрузки отличается от пустоты (`error.tsx` + «Повторить»).
+
+---
+
+## Структура проекта
 
 ```
 Shople/
 ├── src/
-│   ├── app/                    # Next.js App Router pages
-│   │   ├── (auth)/             # Login & Register
-│   │   ├── creatorstudio/      # Admin dashboard
-│   │   ├── profile/[id]/       # Author profiles
-│   │   └── page.tsx            # Public feed
-│   ├── components/             # React components
-│   │   ├── auth/               # Login/Register forms
-│   │   ├── player/             # HLS player & feed
-│   │   ├── product/            # Product cards
-│   │   ├── social/             # Likes, saves, share
-│   │   ├── upload/             # Video upload UI
-│   │   └── ui/                 # Erid banner, etc.
-│   ├── lib/                    # Utilities
-│   │   ├── supabase/           # DB client
-│   │   ├── analytics.ts        # Event tracking
-│   │   └── mobzio.ts           # Deeplink generation
-│   ├── hooks/                  # Custom React hooks
-│   └── types/                  # TypeScript interfaces
-├── proxy/                      # Node.js proxy for VdoHide
-│   └── src/index.ts            # Express server
-├── supabase/
-│   └── migrations/             # Database migrations
-├── docs/
-│   ├── DEPLOYMENT.md           # Deployment guide
-│   └── ideas/                  # Product ideas
-└── harness/                    # Testing framework
+│   ├── app/
+│   │   ├── (feed)/page.tsx        # главная лента
+│   │   ├── trending/              # топ по просмотрам
+│   │   ├── explore/               # поиск
+│   │   ├── video/[id]/            # публичная страница видео (SEO, OG)
+│   │   ├── profile/               # кабинет: дашборд, видео, загрузка, настройки
+│   │   ├── profile/[id]/          # публичный профиль автора
+│   │   ├── (auth)/                # вход, регистрация, сброс пароля
+│   │   └── api/                   # см. HTTP API
+│   ├── components/
+│   │   ├── player/                # лента, HLS-плеер, кадр
+│   │   ├── product/               # карточки и облачка маркетплейсов
+│   │   ├── profile/               # кабинет: редактор, аналитика, история входов
+│   │   ├── auth/                  # формы, Turnstile
+│   │   └── ui/                    # общие элементы
+│   ├── lib/
+│   │   ├── api/                   # слой данных: единственное место запросов к БД
+│   │   ├── video-storage/         # R2 + Supabase Storage, подпись SigV4
+│   │   ├── security/              # санитизация, CSP, шапки, Turnstile
+│   │   ├── auth/                  # политика паролей
+│   │   └── supabase/              # клиенты (browser / server)
+│   ├── middleware.ts              # сессия, CSP nonce, Origin
+│   └── types/
+├── supabase/migrations/           # 001–024, применяются по порядку
+├── e2e/                           # Playwright-сценарии
+├── scripts/                       # миграция видео в R2, security-проверки
+├── proxy/                         # Express-прокси (исторический, под VdoHide)
+└── docs/                          # процесс, спеки, ADR, деплой
 ```
 
-## 🛠 Tech Stack
+---
 
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | Next.js 15, React 19, TypeScript |
-| **Styling** | Tailwind CSS (dark theme) |
-| **Video Player** | hls.js + native <video> |
-| **Feed** | Custom snap-scroll with IntersectionObserver |
-| **Database** | Supabase (PostgreSQL) |
-| **Auth** | Supabase Auth (email/password) |
-| **Video Hosting** | VdoHide (HLS CDN) |
-| **Proxy** | Node.js + Express (on Render) |
-| **Deeplinks** | Mobzio (WB/Ozon/Yandex/Kaspi) |
-| **Deployment** | Vercel (frontend) + Render (proxy) |
+## HTTP API
 
-## 📋 Features
+| Метод и путь | Назначение |
+|---|---|
+| `GET /api/feed` | страница ленты (JSON) |
+| `POST /api/upload` | загрузка видео + обложка + товары |
+| `PATCH /api/videos/[id]` | правка описания, категории |
+| `DELETE /api/videos/[id]` | удаление видео (чистит R2 и Storage) |
+| `POST /api/videos/[id]/publish` | публикация |
+| `POST /api/videos/[id]/reject` | отклонение с причиной |
+| `POST /api/videos/[id]/report` | жалоба |
+| `GET/POST /api/videos/[id]/products` | список и добавление товаров |
+| `PATCH/DELETE /api/videos/[id]/products/[productId]` | правка и отвязка |
+| `PUT /api/videos/[id]/products/order` | порядок товаров |
+| `POST /api/profile/avatar` | загрузка аватара |
+| `POST /api/auth/login` · `register` · `reset` | вход, регистрация, сброс |
+| `GET /api/auth/events` | история входов |
+| `POST /api/auth/logout` · `logout-all` | выход, выход со всех устройств |
 
-### Public Feed
-- Fullscreen vertical videos (9:16)
-- Snap-scroll navigation
-- Auto-play on visible, pause when hidden
-- HLS video streaming from VdoHide
-- Product cards: photo, name, price, marketplace, "Buy" button
-- Social actions: likes, saves, share
-- erid advertisement marking
-- Clean screen mode (hide UI on tap)
+---
 
-### Creator Studio
-- Dashboard with stats (views, clicks, conversion)
-- Video library with status badges
-- Drag-and-drop video upload
-- Product linking (WB/Ozon/Yandex/Kaspi) with optional name, price and photo
-- Product editing and unlinking after publish
-- Progress tracking for uploads
+## Данные
 
-### Author Profiles
-- Profile page with avatar, bio, stats
-- Video grid per author
-- Public profile sharing
+Основные таблицы:
 
-### Analytics
-- Write-only event tracking (video_started, video_completed, product_clicked)
-- Privacy-first: no user data stored
-- Real-time stats in Creator Studio
+| Таблица | Что |
+|---|---|
+| `profiles` | публичные профили авторов |
+| `videos` | видео: `hls_url`, статус, категория, `view_count`, `rejection_reason` |
+| `products` | каталог товаров маркетплейсов (общий, только чтение из клиента) |
+| `video_products` | связь видео ↔ товар, порядок и презентационные `display_*` |
+| `video_events` | write-only аналитика (`video_started`, `product_clicked`, …) |
+| `video_likes`, `video_saves`, `comments`, `follows` | социальные действия |
+| `video_views` | дедупликация просмотров |
+| `content_reports` | жалобы |
+| `auth_events` | журнал входов (пишется только через `security definer`) |
 
-## 🔐 Environment Variables
+Схема канонизирована миграциями 002–004; дальше — только аддитивные изменения.
+Полный список миграций с назначением — в
+[`docs/process/status.md`](docs/process/status.md).
 
-### Frontend (.env.local)
+Агрегаты, недоступные клиенту напрямую, отдаются RPC с фильтром
+`creator_id = auth.uid()`: `get_video_stats`, `get_creator_product_clicks`.
+
+---
+
+## Переменные окружения
+
+Обязательные:
+
 ```env
-NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-NEXT_PUBLIC_PROXY_URL=https://shople-proxy.onrender.com
 ```
 
-### Proxy (.env)
+Видео в Cloudflare R2 — включает переезд; все пять сразу или none
+(без них видео идут в Supabase Storage):
+
 ```env
-VDOHIDE_API_KEY=your-vdohide-key
-VDOHIDE_API_URL=https://api.vdohide.com
-SUPABASE_URL=your-supabase-url
-SUPABASE_SERVICE_KEY=your-service-role-key
-PORT=10000
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET=shople-videos
+R2_PUBLIC_BASE_URL=https://pub-xxxx.r2.dev
 ```
 
-## 🚀 Deployment
+Опциональные:
 
-See [DEPLOYMENT.md](./docs/DEPLOYMENT.md) for detailed instructions.
-
-### Quick Deploy
-```bash
-# Frontend → Vercel
-vercel deploy --prod
-
-# Proxy → Render
-# Configure in Render dashboard
+```env
+NEXT_PUBLIC_SITE_URL=https://your-domain.example   # канонические ссылки, письма, Origin
+TURNSTILE_SECRET_KEY=                              # CAPTCHA на вход/регистрацию
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 ```
 
-## 📊 Database Schema
+Пошаговая настройка R2 (бакет, токен, CORS, перенос файлов) —
+в [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), раздел «Хранилище видео».
 
-```sql
-profiles              -- User profiles
-videos                -- Video metadata + status
-products              -- Marketplace products
-video_products        -- Many-to-many relationship
-video_events          -- Write-only analytics
-video_likes           -- User likes
-comments              -- Video comments
-```
+---
 
-## 🧪 Development Scripts
+## Команды
 
 ```bash
-npm run dev          # Start dev server (http://localhost:3000)
-npm run dev:clean    # Same, but wipes .next first
-npm run build        # Production build
-npm run start        # Start production server
-npm run clean        # Remove .next and .next-e2e
+npm run dev          # dev-сервер, http://localhost:3000
+npm run dev:clean    # то же, но с очисткой .next
+npm run build        # прод-сборка
+npm run start        # прод-сервер
+npm run clean        # удалить .next и .next-e2e
 npm run lint         # ESLint
-npm run type-check   # TypeScript check
-npm test             # Unit tests (Vitest)
-npm run test:watch   # Unit tests in watch mode
-npm run test:e2e     # Playwright (own dev server on :3100, own .next-e2e)
+npm run type-check   # tsc --noEmit
+npm test             # unit-тесты (Vitest)
+npm run test:watch   # unit в режиме наблюдения
+npm run test:coverage
+npm run test:e2e     # Playwright: свой сервер на :3100, свой .next-e2e
+npm run test:security # проверка RLS-политик
 ```
 
 > **Не запускайте `npm run build` при работающем `npm run dev`.** Обе команды
-> пишут в `.next`, и смешанные артефакты дают ошибку вида
-> `ENOENT … .next/server/pages/_document.js`. Если это случилось: остановите
-> dev, выполните `npm run clean`, запустите `npm run dev` заново.
-> E2E от этого защищён: Playwright поднимает сервер с `NEXT_DIST_DIR=.next-e2e`.
+> пишут в `.next`, и смешанные артефакты дают
+> `ENOENT … .next/server/pages/_document.js`. Порядок: остановить dev →
+> `npm run clean` → build → запустить dev. E2E от этого защищён: Playwright
+> поднимает сервер с `NEXT_DIST_DIR=.next-e2e`.
 
-## 📊 Database Schema
+---
 
-```sql
-profiles              -- Публичные профили авторов
-videos                -- Видео: hls_url, статус, erid, view_count
-products              -- Товары маркетплейсов (enum marketplace)
-video_products        -- Связь видео ↔ товар (m2m)
-video_events          -- Write-only аналитика
-video_likes           -- Лайки
-video_saves           -- Сохранения в закладки
-comments              -- Комментарии
-```
+## Тесты
 
-Миграции лежат в `supabase/migrations/` (001–004) и применяются вручную в Supabase → SQL Editor.
+| Уровень | Что покрывает | Команда |
+|---|---|---|
+| Unit (Vitest) | слой данных, хуки, компоненты с поведением, подпись R2, безопасность | `npm test` |
+| E2E (Playwright) | вход, лента, загрузка, товары, подписки, аватар, мобайл, SEO, доступность, перф | `npm run test:e2e` |
+| Security | RLS: чужие данные не читаются и не меняются | `npm run test:security` |
 
-## 📚 Документация процесса
+Текущее состояние: **975 unit-тестов** (95 файлов, покрытие ≈ 87 %),
+**44 e2e-сценария** без пропусков. CI (GitHub Actions) гоняет типы, линт,
+unit, покрытие и сборку на каждый push в `main`.
 
-- `docs/process/AI-DLC-SDD.md` — устав процесса (фазы, гейты, роли).
-- `docs/process/status.md` — текущее состояние и следующий шаг.
-- `docs/specs/` — спеки (0001 лента, 0002 загрузка, 0003 VdoHide, 0004 комментарии, 0005 тесты, 0021 лента-панель, 0022 товар).
-- `docs/decisions/` — ADR с принятыми решениями.
+---
 
-- [x] Basic video feed
-- [x] Creator Studio
-- [x] Product cards with deeplinks
-- [x] Analytics tracking
-- [x] Author profiles
-- [ ] AI product recognition from videos
-- [ ] Mobile apps (React Native)
-- [ ] Push notifications
-- [ ] Multi-language support
-- [ ] Advanced analytics dashboard
-- [ ] A/B testing for product placement
+## Безопасность
 
-## 📄 License
+- **Auth через свой сервер.** Вход, регистрация и сброс пароля идут через
+  `/api/auth/*`: лимиты по IP (5 попыток/мин) и по аккаунту (10/час), CAPTCHA
+  Turnstile (включается ключами), журнал попыток.
+- **Пароли** — от 10 символов, проверка классов, частых паролей и части email.
+- **CSP с nonce** и `strict-dynamic`; `'unsafe-inline'` для скриптов запрещён.
+- **CSRF** — мутирующие запросы с чужим `Origin` получают `403`; cookie сессии
+  `SameSite=Lax`, `HttpOnly`, `Secure` в проде.
+- **Ввод** — валидация и санитизация на сервере (email, тексты, управляющие символы).
+- **RLS** на всех пользовательских таблицах; агрегаты — только через RPC с
+  фильтром по `auth.uid()`; `video_events` — write-only.
+- **Allowlist** доменов товаров и санитизация текстов ошибок (наружу не уходят
+  детали драйвера).
 
-MIT
+---
 
-## 🤝 Contributing
+## Деплой
 
-1. Fork the repository
-2. Create feature branch
-3. Make changes
-4. Submit pull request
+Прод — **Render**, blueprint лежит в корне репозитория (`../render.yaml`):
+`rootDir: Shople`, сборка `npm ci && npm run build`, старт `npm start`,
+бесплатный план (засыпает без трафика). Секреты вводятся в дашборде Render.
 
-## 📞 Support
+Домены и `NEXT_PUBLIC_SITE_URL` в проде обязательны: от них зависит список
+разрешённых Origin для CSRF-проверки и ссылки в письмах.
 
-For questions or issues, open a GitHub issue.
+Подробно — [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+---
+
+## Документация
+
+| Что | Файл |
+|---|---|
+| Инструкция для агента: запреты, проверки, порядок работы | [`AGENTS.md`](AGENTS.md) |
+| Где мы сейчас, открытые хвосты | [`docs/process/status.md`](docs/process/status.md) |
+| План и приоритеты | [`docs/process/roadmap.md`](docs/process/roadmap.md) |
+| Процесс, гейты, коммиты | [`docs/process/rules.md`](docs/process/rules.md) |
+| Спеки по фичам (индекс) | [`docs/specs/README.md`](docs/specs/README.md) |
+| Деплой, переменные, R2 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+| Архитектурные решения (ADR) | [`docs/decisions/`](docs/decisions/) |
+
+Новая фича идёт по маршруту **спека → код → тесты → документы → коммит**.
+Шаблон спеки — [`docs/process/spec-template.md`](docs/process/spec-template.md).
+
+---
+
+## Статус и ограничения
+
+- **Видео в R2** требуют настройки бакета, токена и переноса файлов
+  (спека 0036, `scripts/migrate-videos-to-r2.mjs`). До этого видео живут в
+  Supabase Storage.
+- **Бесплатный план Supabase** ограничивает исходящий трафик и при превышении
+  блокирует проект целиком (`402` на всех сервисах). Поэтому видео и вынесены
+  из Supabase.
+- **VdoHide не используется**: провайдер не выдал API-ключ.
+- **TOTP и leaked-password protection** реализованы в коде, но включаются в
+  дашборде Supabase.
+- Мобильные жесты (свайп, двойной тап «лайк») и динамические OG-картинки — в плане.

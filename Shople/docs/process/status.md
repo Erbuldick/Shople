@@ -99,6 +99,7 @@
 | `021_affiliate_link.sql` | `video_products.display_deeplink` — короткая партнёрская ссылка Mobzio (только https) |
 | `022_avatars_bucket.sql` | bucket `Avatars` (публичный, 2 МБ, jpeg/png/webp) и политики «пишут в своей папке» |
 | `023_product_clicks_rpc.sql` | RPC `get_creator_product_clicks` для разбивки переходов по товарам + индекс |
+| `024_auth_events.sql` | журнал входов `auth_events`: write-only через `security definer`, чтение своих строк по RLS |
 
 ---
 
