@@ -1,4 +1,6 @@
-﻿import { createClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
+import { isDemoMode } from '@/lib/demo/mode'
+import { DEMO_AUTHOR_STATS, DEMO_FOLLOWING_FEED, DEMO_USER } from '@/lib/demo/fixtures'
 import { toFeedProducts } from '@/lib/video-mapping'
 import { failLoading } from './errors'
 import { fetchVideoStatsWith } from './stats'
@@ -12,6 +14,8 @@ export interface AuthorStats {
 
 /** Видео авторов, на которых подписан текущий пользователь. */
 export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
+  if (isDemoMode()) return DEMO_FOLLOWING_FEED.slice(0, limit)
+
   const supabase = await createClient()
   if (!supabase) {
     console.warn('[following] supabase client not created')
@@ -112,6 +116,8 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
 
 /** Счётчики автора для страницы профиля. */
 export async function fetchAuthorStats(authorId: string): Promise<AuthorStats> {
+  if (isDemoMode()) return DEMO_AUTHOR_STATS[authorId] ?? { followers: 0, following: 0, videos: 0 }
+
   const supabase = await createClient()
   if (!supabase) return { followers: 0, following: 0, videos: 0 }
 
@@ -134,6 +140,9 @@ export async function fetchAuthorStats(authorId: string): Promise<AuthorStats> {
 
 /** Подписан ли текущий пользователь на автора (SSR). */
 export async function fetchIsFollowing(authorId: string): Promise<boolean> {
+  // В демо подписок нет: кнопка показывает «Подписаться»
+  if (isDemoMode()) return false
+
   const supabase = await createClient()
   if (!supabase) return false
 
@@ -152,6 +161,8 @@ export async function fetchIsFollowing(authorId: string): Promise<boolean> {
 
 /** Текущий пользователь (для кнопок подписки). */
 export async function fetchCurrentUserId(): Promise<string | null> {
+  if (isDemoMode()) return DEMO_USER.id
+
   const supabase = await createClient()
   if (!supabase) return null
   const { data: { user } } = await supabase.auth.getUser()

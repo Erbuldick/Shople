@@ -1,5 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { mapVideoProducts } from '@/lib/video-mapping'
+import { isDemoMode } from '@/lib/demo/mode'
+import { DEMO_PUBLIC_VIDEOS } from '@/lib/demo/fixtures'
 import { failLoading } from './errors'
 
 export interface PublicVideoProduct {
@@ -45,6 +47,11 @@ export interface PublicVideo {
  * (черновик виден только автору).
  */
 export async function fetchPublicVideo(id: string): Promise<PublicVideo | null> {
+  // Демо: видео и товары приходят из фикстур, БД не опрашивается
+  if (isDemoMode()) {
+    return DEMO_PUBLIC_VIDEOS.find((video) => video.id === id) ?? null
+  }
+
   const supabase = await createClient()
   if (!supabase) return null
 

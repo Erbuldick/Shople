@@ -1,8 +1,10 @@
-﻿import { unstable_cache } from 'next/cache'
+import { unstable_cache } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAnonClient } from '@/lib/supabase/anon'
 import { getCurrentUserId } from '@/lib/auth/current-user'
 import { toFeedProducts } from '@/lib/video-mapping'
+import { isDemoMode } from '@/lib/demo/mode'
+import { DEMO_FEED } from '@/lib/demo/fixtures'
 import { failLoading } from './errors'
 import { fetchVideoStatsWith } from './stats'
 import type { FeedItemData } from '@/types'
@@ -174,6 +176,20 @@ export async function fetchFeedPage(options?: {
   const sort: Sort = options?.sort === 'trending' ? 'trending' : 'recent'
   const offset = Math.max(0, Math.floor(options?.offset ?? 0))
   const limit = Math.min(50, Math.max(1, Math.floor(options?.limit ?? FEED_PAGE_SIZE)))
+
+  // Демо: фикстуры вместо БД. Для «Топа» сортируем по просмотрам.
+  if (isDemoMode()) {
+    const sorted =
+      sort === 'trending'
+        ? [...DEMO_FEED].sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0))
+        : DEMO_FEED
+    const pageItems = sorted.slice(offset, offset + limit)
+
+    return {
+      items: pageItems,
+      nextOffset: offset + limit < sorted.length ? offset + limit : null,
+    }
+  }
 
   const base = await cachedFeedBase(sort, offset, limit + 1)
   const hasMore = base.length > limit

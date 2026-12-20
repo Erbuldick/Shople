@@ -43,6 +43,16 @@ export default function PublicVideoPage({ video }: { video: PublicVideo }) {
             >
               {video.hlsUrl ? (
                 <HlsPlayer hlsUrl={video.hlsUrl} isActive autoPlay />
+              ) : video.thumbnailUrl ? (
+                // Файла нет, но кадр есть: постер информативнее заглушки
+                // (и в демо-режиме это основной вид страницы)
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={video.thumbnailUrl}
+                  alt={video.title}
+                  className="w-full h-full object-cover"
+                  decoding="async"
+                />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-white/30">
                   <span className="text-4xl">🎬</span>

@@ -3,6 +3,13 @@ import { fetchIsFollowing } from '@/lib/api/follows-server'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import FollowButton from '@/components/social/FollowButton'
+import { isDemoMode } from '@/lib/demo/mode'
+import {
+  DEMO_AUTHOR_STATS,
+  DEMO_AUTHORS,
+  DEMO_USER,
+  demoAuthorVideos,
+} from '@/lib/demo/fixtures'
 
 interface AuthorVideo {
   id: string
@@ -17,6 +24,31 @@ export default async function AuthorProfilePage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
+
+  // Демо: профиль и видео из фикстур, Supabase не опрашивается
+  if (isDemoMode()) {
+    const author = DEMO_AUTHORS[id]
+    if (!author) notFound()
+
+    const videos = demoAuthorVideos(id)
+
+    return (
+      <AuthorProfileView
+        profile={{
+          display_name: author.displayName,
+          username: author.username,
+          avatar_url: author.avatarUrl,
+          bio: author.bio,
+        }}
+        videoCount={videos.length}
+        followersCount={DEMO_AUTHOR_STATS[id]?.followers ?? 0}
+        isFollowing={false}
+        isOwnProfile={id === DEMO_USER.id}
+        videos={videos}
+        authorId={id}
+      />
+    )
+  }
 
   const supabase = await createClient()
   if (!supabase) {
@@ -68,6 +100,42 @@ export default async function AuthorProfilePage({
     (video) => video.status === 'published'
   )
 
+  return (
+    <AuthorProfileView
+      profile={profile}
+      videoCount={count ?? 0}
+      followersCount={followersCount ?? 0}
+      isFollowing={isFollowing}
+      isOwnProfile={isOwnProfile}
+      videos={publishedVideos}
+      authorId={id}
+    />
+  )
+}
+
+/** Разметка профиля: одна на демо- и реальные данные. */
+function AuthorProfileView({
+  profile,
+  videoCount,
+  followersCount,
+  isFollowing,
+  isOwnProfile,
+  videos,
+  authorId,
+}: {
+  profile: {
+    display_name: string | null
+    username: string | null
+    avatar_url: string | null
+    bio: string | null
+  }
+  videoCount: number
+  followersCount: number
+  isFollowing: boolean
+  isOwnProfile: boolean
+  videos: AuthorVideo[]
+  authorId: string
+}) {
   return (
     <div className="min-h-screen bg-[var(--background)] text-white">
       {/* Header с градиентом */}
@@ -129,15 +197,15 @@ export default async function AuthorProfilePage({
           {/* Stats + подписка */}
           <div className="flex items-center gap-8">
             <div className="text-center">
-              <div className="text-3xl font-bold text-[var(--accent)]">{count ?? 0}</div>
+              <div className="text-3xl font-bold text-[var(--accent)]">{videoCount}</div>
               <div className="text-xs text-white/40 font-medium">Видео</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl font-bold text-[var(--accent)]">{followersCount ?? 0}</div>
+              <div className="text-3xl font-bold text-[var(--accent)]">{followersCount}</div>
               <div className="text-xs text-white/40 font-medium">Подписчики</div>
             </div>
             <FollowButton
-              authorId={id}
+              authorId={authorId}
               isOwn={isOwnProfile}
               initialFollowing={isFollowing}
               size="md"
@@ -151,7 +219,7 @@ export default async function AuthorProfilePage({
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {publishedVideos.map((video) => (
+          {videos.map((video) => (
             <div
               key={video.id}
               className="aspect-[9/16] bg-[var(--surface-card)] rounded-2xl overflow-hidden relative group hover:scale-[1.02] transition-all duration-300"
@@ -176,7 +244,7 @@ export default async function AuthorProfilePage({
               </div>
             </div>
           ))}
-          {!publishedVideos.length && (
+          {!videos.length && (
             <div className="col-span-full text-center py-20 text-white/20">
               Нет видео
             </div>

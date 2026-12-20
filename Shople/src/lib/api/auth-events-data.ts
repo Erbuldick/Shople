@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
+import { isDemoMode } from '@/lib/demo/mode'
+import { DEMO_AUTH_EVENTS } from '@/lib/demo/fixtures'
 import { failLoading } from './errors'
 import { describeAuthEvent, mapAuthEvents, type AuthEvent } from './auth-events'
 
@@ -14,6 +16,8 @@ const EVENT_LIMIT = 20
  * а не клиентские компоненты.
  */
 export async function fetchAuthEvents(limit = EVENT_LIMIT): Promise<AuthEvent[]> {
+  if (isDemoMode()) return DEMO_AUTH_EVENTS.slice(0, limit)
+
   const supabase = await createClient()
   if (!supabase) return []
 

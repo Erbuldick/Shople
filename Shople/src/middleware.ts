@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isPublicPath } from '@/lib/public-paths'
+import { isDemoMode } from '@/lib/demo/mode'
 import {
   applySecurityHeaders,
   checkRequestOrigin,
@@ -27,6 +28,12 @@ export async function middleware(request: NextRequest) {
   if (!origin.ok) {
     console.warn('Blocked cross-origin request:', origin.reason, pathname)
     return applySecurityHeaders(forbiddenOrigin(), nonce)
+  }
+
+  // Демо-режим: сессии нет и не будет — пускаем без входа.
+  // Флаг включается переменной SHOPLE_DEMO=1 / NEXT_PUBLIC_SHOPLE_DEMO=1.
+  if (isDemoMode()) {
+    return applySecurityHeaders(prepareWithNonce(request, nonce), nonce)
   }
 
   // Маршруты creatorstudio → редирект на /profile

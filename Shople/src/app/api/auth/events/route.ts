@@ -1,6 +1,8 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { fetchAuthEvents } from '@/lib/api/auth-events-data'
+import { isDemoMode } from '@/lib/demo/mode'
+import { DEMO_AUTH_EVENTS } from '@/lib/demo/fixtures'
 import { publicError } from '@/lib/sanitize-error'
 
 export const runtime = 'nodejs'
@@ -13,6 +15,11 @@ export const runtime = 'nodejs'
  * поэтому id пользователя в запросе не нужен и не принимается.
  */
 export async function GET() {
+  // Демо: сессии нет, отдаём подготовленную историю
+  if (isDemoMode()) {
+    return NextResponse.json({ events: DEMO_AUTH_EVENTS })
+  }
+
   const supabase = await createClient()
   if (!supabase) {
     return NextResponse.json({ error: publicError('internal') }, { status: 500 })

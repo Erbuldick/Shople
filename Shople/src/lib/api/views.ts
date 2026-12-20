@@ -1,6 +1,7 @@
 'use client'
 
 import { createBrowserClient } from '@/lib/supabase/client'
+import { isDemoMode } from '@/lib/demo/mode'
 
 const STORAGE_KEY = 'shople:viewed_videos'
 // Дедупликация в памяти вкладки
@@ -35,6 +36,8 @@ function markViewed(videoId: string) {
  */
 export async function registerView(videoId: string): Promise<void> {
   if (!videoId) return
+  // Демо: счётчики фиксированные, писать некуда
+  if (isDemoMode()) return
   if (viewedThisSession.has(videoId)) return
   if (readViewed().includes(videoId)) return
 
