@@ -1,4 +1,4 @@
-# Shople — видеомаркетплейс
+﻿# Shople — видеомаркетплейс
 
 [![CI](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml/badge.svg)](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml)
 
@@ -343,28 +343,10 @@ unit, покрытие и сборку на каждый push в `main`.
 | Процесс, гейты, коммиты | [`docs/process/rules.md`](docs/process/rules.md) |
 | Спеки по фичам (индекс) | [`docs/specs/README.md`](docs/specs/README.md) |
 | Деплой, переменные, R2 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
-| Демо-режим без бэкенда | [`docs/DEMO.md`](docs/DEMO.md) |
 | Архитектурные решения (ADR) | [`docs/decisions/`](docs/decisions/) |
 
 Новая фича идёт по маршруту **спека → код → тесты → документы → коммит**.
 Шаблон спеки — [`docs/process/spec-template.md`](docs/process/spec-template.md).
-
----
-
-## Демо-режим (без бэкенда)
-
-Если Supabase недоступен (например, проект заблокирован по квоте), интерфейс
-можно открыть на фикстурах — удобно для скриншотов и демонстраций:
-
-```bash
-SHOPLE_DEMO=1 NEXT_PUBLIC_SHOPLE_DEMO=1 npm run dev
-```
-
-Вход не нужен: лента, профиль, кабинет, поиск и настройки заполнены демо-данными,
-реальные запросы к БД и Storage не выполняются. Откат — убрать переменные и
-перезапустить сервер; код продукта не меняется.
-
-Подробно: [`docs/DEMO.md`](docs/DEMO.md).
 
 ---
 

@@ -1,8 +1,6 @@
 'use client'
 
 import { createBrowserClient } from '@/lib/supabase/client'
-import { isDemoMode } from '@/lib/demo/mode'
-import { DEMO_USER } from '@/lib/demo/fixtures'
 
 /**
  * Текущий пользователь на клиенте: кеш на уровне модуля, один запрос
@@ -15,9 +13,6 @@ let cachedUserId: string | null | undefined
 let inFlight: Promise<string | null> | null = null
 
 export async function loadClientUserId(): Promise<string | null> {
-  // Демо: клиентские проверки «свой ли это профиль» должны видеть автора
-  if (isDemoMode()) return DEMO_USER.id
-
   if (cachedUserId !== undefined) return cachedUserId
 
   if (!inFlight) {

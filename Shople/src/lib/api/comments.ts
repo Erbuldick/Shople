@@ -1,16 +1,9 @@
 'use client'
 
 import { createBrowserClient } from '@/lib/supabase/client'
-import { isDemoMode } from '@/lib/demo/mode'
-import { DEMO_COMMENTS, DEMO_USER } from '@/lib/demo/fixtures'
 import type { Comment } from '@/types'
 
 export async function fetchComments(videoId: string): Promise<Comment[]> {
-  // Демо: показываем набор комментариев на первом видео
-  if (isDemoMode()) {
-    return DEMO_COMMENTS.filter((comment) => comment.video_id === videoId)
-  }
-
   const supabase = createBrowserClient()
   if (!supabase) return []
 
@@ -51,30 +44,12 @@ export async function fetchComments(videoId: string): Promise<Comment[]> {
 }
 
 export async function postComment(videoId: string, text: string): Promise<Comment | null> {
-  const trimmed = text.trim()
-  if (trimmed.length === 0 || trimmed.length > 2000) return null
-
-  // Демо: комментарий появляется в интерфейсе, но никуда не сохраняется
-  if (isDemoMode()) {
-    return {
-      id: `demo-comment-${Date.now()}`,
-      video_id: videoId,
-      user_id: DEMO_USER.id,
-      text: trimmed,
-      created_at: new Date().toISOString(),
-      profiles: {
-        id: DEMO_USER.id,
-        display_name: DEMO_USER.name,
-        avatar_url: DEMO_USER.avatarUrl,
-        bio: null,
-        created_at: '',
-        updated_at: '',
-      },
-    }
-  }
-
   const supabase = createBrowserClient()
   if (!supabase) return null
+
+  // Валидация до отправки (дублируется CHECK-ом в БД)
+  const trimmed = text.trim()
+  if (trimmed.length === 0 || trimmed.length > 2000) return null
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
@@ -121,8 +96,6 @@ export async function postComment(videoId: string, text: string): Promise<Commen
 }
 
 export async function deleteComment(commentId: string): Promise<boolean> {
-  if (isDemoMode()) return true
-
   const supabase = createBrowserClient()
   if (!supabase) return false
 
@@ -143,8 +116,6 @@ export async function deleteComment(commentId: string): Promise<boolean> {
 }
 
 export async function getUserProfile(): Promise<{ id: string; displayName: string } | null> {
-  if (isDemoMode()) return { id: DEMO_USER.id, displayName: DEMO_USER.name }
-
   const supabase = createBrowserClient()
   if (!supabase) return null
 

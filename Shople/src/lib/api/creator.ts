@@ -1,10 +1,4 @@
 import { createClient } from '@/lib/supabase/server'
-import { isDemoMode } from '@/lib/demo/mode'
-import {
-  DEMO_CREATOR_STATS,
-  DEMO_MY_VIDEOS,
-  DEMO_SAVED_VIDEOS,
-} from '@/lib/demo/fixtures'
 import { failLoading } from './errors'
 
 export interface CreatorStats {
@@ -47,8 +41,6 @@ const EMPTY_STATS: CreatorStats = {
 
 /** Агрегаты по видео текущего автора через RPC (video_events остаётся write-only). */
 export async function fetchCreatorStats(): Promise<CreatorStats> {
-  if (isDemoMode()) return DEMO_CREATOR_STATS
-
   const supabase = await createClient()
   if (!supabase) return EMPTY_STATS
 
@@ -73,8 +65,6 @@ export async function fetchCreatorStats(): Promise<CreatorStats> {
 
 /** Видео текущего автора (все статусы). */
 export async function fetchMyVideos(): Promise<MyVideo[]> {
-  if (isDemoMode()) return DEMO_MY_VIDEOS
-
   const supabase = await createClient()
   if (!supabase) return []
 
@@ -96,8 +86,6 @@ export async function fetchMyVideos(): Promise<MyVideo[]> {
 
 /** Сохранённые видео текущего пользователя. */
 export async function fetchSavedVideos(): Promise<SavedVideo[]> {
-  if (isDemoMode()) return DEMO_SAVED_VIDEOS
-
   const supabase = await createClient()
   if (!supabase) return []
 

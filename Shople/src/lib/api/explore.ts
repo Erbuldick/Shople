@@ -1,6 +1,4 @@
 import { createClient } from '@/lib/supabase/server'
-import { isDemoMode } from '@/lib/demo/mode'
-import { DEMO_EXPLORE } from '@/lib/demo/fixtures'
 import { VIDEO_CATEGORIES, type VideoCategory } from '@/lib/categories'
 import { mapVideoProducts } from '@/lib/video-mapping'
 import { failLoading } from './errors'
@@ -39,8 +37,6 @@ const EMPTY: ExploreData = { videos: [], products: [], categories: [] }
 
 /** Published-видео + привязанные товары + категории, реально присутствующие в данных. */
 export async function fetchExploreData(): Promise<ExploreData> {
-  if (isDemoMode()) return DEMO_EXPLORE
-
   const supabase = await createClient()
   if (!supabase) return EMPTY
 

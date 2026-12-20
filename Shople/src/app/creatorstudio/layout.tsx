@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { isDemoMode } from "@/lib/demo/mode";
 import CreatorStudioLayout from "@/components/auth/CreatorStudioLayout";
 
 export const metadata: Metadata = {
@@ -14,11 +13,6 @@ export default async function CreatorStudioRootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Демо-режим: пользователь фиксированный, сессии нет
-  if (isDemoMode()) {
-    return <CreatorStudioLayout>{children}</CreatorStudioLayout>;
-  }
-
   // Demo mode when Supabase is not configured
   const supabase = await createClient()
 

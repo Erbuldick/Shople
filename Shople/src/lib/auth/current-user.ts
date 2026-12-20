@@ -1,7 +1,5 @@
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
-import { isDemoMode } from '@/lib/demo/mode'
-import { DEMO_USER } from '@/lib/demo/fixtures'
 
 export interface CurrentUser {
   id: string
@@ -15,13 +13,8 @@ export interface CurrentUser {
  * Текущий пользователь + профиль.
  * Обёрнут в React `cache()`: в рамках одного запроса выполняется один раз,
  * даже если вызывается из layout, страницы и компонентов.
- *
- * В демо-режиме возвращает фиксированного автора: приложение открывается
- * без входа, а Supabase не опрашивается.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  if (isDemoMode()) return DEMO_USER
-
   const supabase = await createClient()
   if (!supabase) return null
 

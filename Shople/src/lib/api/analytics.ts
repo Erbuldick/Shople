@@ -1,6 +1,4 @@
 import { createClient } from '@/lib/supabase/server'
-import { isDemoMode } from '@/lib/demo/mode'
-import { DEMO_PRODUCT_CLICKS } from '@/lib/demo/fixtures'
 import { failLoading } from './errors'
 import type { Marketplace } from '@/lib/marketplace'
 
@@ -61,8 +59,6 @@ export function mapProductClicks(rows: unknown): ProductClicks[] {
 
 /** Агрегат по товарам за период. Ошибку не глотаем — вызывающий решает. */
 export async function fetchProductClicks(days = 30): Promise<ProductClicksStats> {
-  if (isDemoMode()) return DEMO_PRODUCT_CLICKS
-
   const supabase = await createClient()
   if (!supabase) return { total: 0, items: [], days }
 

@@ -1,28 +1,14 @@
 'use client'
 
 import { createBrowserClient } from '@/lib/supabase/client'
-import { isDemoMode } from '@/lib/demo/mode'
-import { DEMO_AUTHOR_STATS } from '@/lib/demo/fixtures'
 
 export interface FollowResult {
   following: boolean
   followers: number
 }
 
-/** Демо: подписка «переключается» в памяти вкладки, БД не трогаем. */
-const demoFollowing = new Set<string>()
-
-function demoFollowers(authorId: string): number {
-  return DEMO_AUTHOR_STATS[authorId]?.followers ?? 0
-}
-
 /** Подписаться на автора. */
 export async function followAuthor(authorId: string): Promise<FollowResult> {
-  if (isDemoMode()) {
-    demoFollowing.add(authorId)
-    return { following: true, followers: demoFollowers(authorId) + 1 }
-  }
-
   const supabase = createBrowserClient()
   if (!supabase) throw new Error('Supabase not configured')
 
@@ -47,11 +33,6 @@ export async function followAuthor(authorId: string): Promise<FollowResult> {
 
 /** Отписаться от автора. */
 export async function unfollowAuthor(authorId: string): Promise<FollowResult> {
-  if (isDemoMode()) {
-    demoFollowing.delete(authorId)
-    return { following: false, followers: demoFollowers(authorId) }
-  }
-
   const supabase = createBrowserClient()
   if (!supabase) throw new Error('Supabase not configured')
 
@@ -76,8 +57,6 @@ export async function unfollowAuthor(authorId: string): Promise<FollowResult> {
 
 /** Подписан ли текущий пользователь на автора. */
 export async function isFollowing(authorId: string): Promise<boolean> {
-  if (isDemoMode()) return demoFollowing.has(authorId)
-
   const supabase = createBrowserClient()
   if (!supabase) return false
 
