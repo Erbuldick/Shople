@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+﻿import { NextRequest, NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
@@ -8,29 +8,40 @@ import {
   isPlausibleProductId,
   type Marketplace,
 } from '@/lib/marketplace'
+import { ensureProduct, limitProductsPerMarketplace } from '@/lib/api/products'
 import { isKnownCategory } from '@/lib/categories'
 import { isAllowedProductUrl } from '@/lib/url-guard'
 import { logAndSanitize, publicError } from '@/lib/sanitize-error'
 import { rateLimit } from '@/lib/rate-limit'
 import {
-  MAX_PRODUCTS_PER_VIDEO,
+  isEmptyProductOverride,
+  parseProductOverride,
+  type ProductOverrideInput,
+} from '@/lib/product-input'
+import {
   MAX_VIDEO_SIZE_BYTES,
   MAX_VIDEO_SIZE_MB,
 } from '@/lib/constants'
+import {
+  isAllowedPosterSize,
+  isAllowedPosterType,
+  posterFileName,
+} from '@/lib/poster'
+import {
+  removeVideo,
+  saveVideo,
+  SUPABASE_BUCKET,
+  VideoStorageError,
+  type VideoStorageProvider,
+} from '@/lib/video-storage'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+// Бакет нужен только для обложек: сами видео уходят в R2 (см. lib/video-storage)
 const STORAGE_BUCKET = 'Videos'
 const UPLOAD_LIMIT = 10 // загрузок
 const UPLOAD_WINDOW_MS = 60 * 60 * 1000 // в час
-
-const MARKETPLACE_LABELS: Record<Marketplace, string> = {
-  wb: 'Wildberries',
-  ozon: 'Ozon',
-  yandex: 'Яндекс Маркет',
-  kaspi: 'Kaspi',
-}
 
 const ALLOWED_MIME = [
   'video/mp4',
@@ -128,38 +139,34 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // --- Загрузка файла в Storage: путь всегда <user_id>/<file> ---
-    const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const storagePath = `${user.id}/${Date.now()}-${safeFileName}`
+    // --- Загрузка файла: ключ всегда <user_id>/<file> ---
+    // Провайдер выбирается по env: R2 (видео вне квоты Supabase) или прежний
+    // Supabase Storage, если ключей R2 нет.
     const fileBuffer = Buffer.from(await file.arrayBuffer())
 
-    const { error: uploadError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(storagePath, fileBuffer, {
-        cacheControl: '3600',
-        upsert: false,
+    let stored: { url: string; key: string; provider: VideoStorageProvider }
+    try {
+      stored = await saveVideo({
+        supabase,
+        userId: user.id,
+        fileName: file.name,
+        body: fileBuffer,
         contentType: file.type || 'video/mp4',
       })
-
-    if (uploadError) {
-      logAndSanitize(uploadError, 'internal', 'upload-storage')
-      const message = uploadError.message?.includes('Bucket not found')
-        ? `Storage bucket «${STORAGE_BUCKET}» не найден — создайте его в Supabase → Storage`
-        : publicError('internal')
+    } catch (error) {
+      logAndSanitize(error, 'internal', 'upload-storage')
+      const message =
+        error instanceof VideoStorageError && error.message.includes('Bucket not found')
+          ? `Storage bucket «${SUPABASE_BUCKET}» не найден — создайте его в Supabase → Storage`
+          : publicError('internal')
       return NextResponse.json({ error: message }, { status: 500 })
     }
 
-    const { data: urlData } = supabase.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(storagePath)
+    const { url: videoUrl, key: storagePath, provider } = stored
 
-    if (!urlData?.publicUrl) {
-      await removeStorageObject(supabase, storagePath)
-      return NextResponse.json(
-        { error: 'Не удалось получить публичный URL файла' },
-        { status: 500 }
-      )
-    }
+    // --- Обложка (кадр из видео, снят в браузере) ---
+    // Необязательна: не прошла проверку — загрузка продолжается без неё.
+    const { posterUrl, posterPath } = await uploadPoster(supabase, user.id, formData.get('poster'))
 
     // --- Создаём запись видео (возвращаем реальный id) ---
     const { data: videoRow, error: videoError } = await supabase
@@ -169,7 +176,8 @@ export async function POST(req: NextRequest) {
         title,
         description,
         category,
-        hls_url: urlData.publicUrl,
+        hls_url: videoUrl,
+        thumbnail_url: posterUrl,
         status: 'draft',
       })
       .select('id, title, status, hls_url, category')
@@ -177,8 +185,10 @@ export async function POST(req: NextRequest) {
 
     if (videoError || !videoRow) {
       logAndSanitize(videoError, 'internal', 'upload-video')
-      // Файл уже в Storage — без этого он остаётся сиротой и занимает место
-      await removeStorageObject(supabase, storagePath)
+      // Файл уже загружен — без этого он остаётся сиротой и занимает место.
+      // Видео удаляем тем провайдером, которым загрузили; обложка всегда в Storage.
+      await removeVideoSafely(supabase, storagePath, provider)
+      if (posterPath) await removeStorageObject(supabase, posterPath)
       return NextResponse.json(
         { error: publicError('internal') },
         { status: 500 }
@@ -186,35 +196,48 @@ export async function POST(req: NextRequest) {
     }
 
     // --- Товары + связи с видео (до 5; ошибки не блокируют загрузку) ---
-    const rawProductUrls = formData
+    // Индекс сохраняем: он же ключ для необязательных данных товара,
+    // присланных отдельным массивом.
+    const rawProductEntries = formData
       .getAll('productUrl')
-      .map((value) => String(value ?? '').trim())
-      .filter((value) => value.length > 0)
+      .map((value, index) => ({ index, url: String(value ?? '').trim() }))
+      .filter((entry) => entry.url.length > 0)
 
     // Ссылки не с доменов маркетплейсов отбрасываем целиком
-    const allowedProductUrls = rawProductUrls.filter((value) => isAllowedProductUrl(value))
-    const rejectedProducts = rawProductUrls.length - allowedProductUrls.length
+    const allowedProductEntries = rawProductEntries.filter((entry) =>
+      isAllowedProductUrl(entry.url)
+    )
+    const rejectedProducts = rawProductEntries.length - allowedProductEntries.length
+
+    // Название/цена/фото, которые автор ввёл вручную
+    const productMeta = parseProductMeta(formData.get('productMeta'))
 
     // Маркетплейс определяем по самой ссылке: одно поле формы на все ссылки
     // раньше подменяло домен (ссылка Ozon уезжала в Wildberries).
-    const uniqueLinks = new Map<string, { link: string; marketplace: Marketplace; productId: string }>()
+    const uniqueLinks = new Map<
+      string,
+      { index: number; link: string; marketplace: Marketplace; productId: string }
+    >()
 
-    for (const link of allowedProductUrls) {
-      const marketplace = detectMarketplace(link)
-      const productId = extractProductId(link, marketplace)
+    for (const entry of allowedProductEntries) {
+      const marketplace = detectMarketplace(entry.url)
+      const productId = extractProductId(entry.url, marketplace)
 
       if (!isPlausibleProductId(productId)) continue
 
       const key = `${marketplace}:${productId}`
-      if (!uniqueLinks.has(key)) uniqueLinks.set(key, { link, marketplace, productId })
+      if (!uniqueLinks.has(key)) {
+        uniqueLinks.set(key, { index: entry.index, link: entry.url, marketplace, productId })
+      }
     }
 
-    const productLinks = Array.from(uniqueLinks.values()).slice(0, MAX_PRODUCTS_PER_VIDEO)
+    const productLinks = limitProductsPerMarketplace(Array.from(uniqueLinks.values()))
 
     let productsLinked = 0
+    let productsUpdated = 0
 
     for (let index = 0; index < productLinks.length; index++) {
-      const { link, marketplace, productId } = productLinks[index]
+      const { index: sourceIndex, link, marketplace, productId } = productLinks[index]
 
       try {
         const productRowId = await ensureProduct(supabase, {
@@ -225,12 +248,17 @@ export async function POST(req: NextRequest) {
 
         if (!productRowId) continue
 
+        const override = productMeta.get(sourceIndex)
+
         const { error: linkError } = await supabase
           .from('video_products')
           .insert({
             video_id: videoRow.id,
             product_id: productRowId,
             position: index,
+            display_title: override?.title ?? null,
+            display_price: override?.price ?? null,
+            display_image_url: override?.imageUrl ?? null,
           })
 
         if (linkError) {
@@ -242,6 +270,7 @@ export async function POST(req: NextRequest) {
         }
 
         productsLinked++
+        if (override) productsUpdated++
       } catch (e) {
         console.error('Product linking failed:', e)
       }
@@ -253,6 +282,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       productsLinked,
+      productsUpdated,
       rejectedProducts,
       video: {
         id: videoRow.id,
@@ -269,53 +299,44 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Товар переиспользуется по (marketplace, product_id). Гонка → повторное чтение. */
-async function ensureProduct(
-  supabase: SupabaseClient,
-  input: { marketplace: Marketplace; productId: string; deeplink: string }
-): Promise<string | null> {
-  const { marketplace, productId, deeplink } = input
+/**
+ * Необязательные данные товара из формы:
+ * `productMeta = [{"index":0,"title":"…","price":"2990","imageUrl":"https://…"}]`.
+ *
+ * `index` — позиция в исходном массиве `productUrl`. Невалидные элементы
+ * молча отбрасываются: товар всё равно привязывается, просто без оверрайдов.
+ */
+function parseProductMeta(raw: FormDataEntryValue | null): Map<number, ProductOverrideInput> {
+  const result = new Map<number, ProductOverrideInput>()
+  if (typeof raw !== 'string' || !raw.trim()) return result
 
-  const findExisting = async (): Promise<string | null> => {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id')
-      .eq('marketplace', marketplace)
-      .eq('product_id', productId)
-      .limit(1)
-      .maybeSingle()
-
-    if (error) {
-      console.error('Product lookup error:', error.message)
-      return null
-    }
-    return data?.id ?? null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return result
   }
+  if (!Array.isArray(parsed)) return result
 
-  const existingId = await findExisting()
-  if (existingId) return existingId
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') continue
 
-  const { data: created, error } = await supabase
-    .from('products')
-    .insert({
-      marketplace,
-      product_id: productId,
-      // Название видео больше не подставляем: у товара своё имя
-      title: `${MARKETPLACE_LABELS[marketplace]} · ${productId}`,
-      deeplink,
+    const record = item as Record<string, unknown>
+    const index = Number(record.index)
+    if (!Number.isInteger(index) || index < 0) continue
+
+    const override = parseProductOverride({
+      title: record.title,
+      price: record.price,
+      imageUrl: record.imageUrl,
     })
-    .select('id')
-    .single()
 
-  if (error) {
-    // Параллельная загрузка успела создать тот же товар
-    if (error.code === '23505') return findExisting()
+    if (!override.ok || isEmptyProductOverride(override.value)) continue
 
-    console.error('Product creation error:', error.message)
-    return null
+    result.set(index, override.value)
   }
 
-  return created?.id ?? null
+  return result
 }
 
 /** Best-effort удаление файла из Storage: не роняем ответ из-за него. */
@@ -325,5 +346,73 @@ async function removeStorageObject(supabase: SupabaseClient, path: string): Prom
     if (error) console.warn('Storage cleanup failed:', error.message)
   } catch (e) {
     console.warn('Storage cleanup threw:', e)
+  }
+}
+
+/**
+ * Откат загрузки видео: удаляем у того провайдера, куда писали.
+ * Ошибка удаления только логируется — ответ пользователю уже сформирован.
+ */
+async function removeVideoSafely(
+  supabase: SupabaseClient,
+  key: string,
+  provider: VideoStorageProvider
+): Promise<void> {
+  try {
+    await removeVideo(supabase, key, provider)
+  } catch (e) {
+    console.warn('Video cleanup threw:', e)
+  }
+}
+
+/**
+ * Обложка видео: файл `poster` из формы.
+ *
+ * Путь `<uid>/posters/<ts>.jpg` укладывается в политику bucket
+ * (`foldername(name)[1] = auth.uid()`). Любая проблема — повод продолжить
+ * загрузку без обложки: сам ролик важнее картинки.
+ */
+async function uploadPoster(
+  supabase: SupabaseClient,
+  userId: string,
+  raw: FormDataEntryValue | null
+): Promise<{ posterUrl: string | null; posterPath: string | null }> {
+  const empty = { posterUrl: null, posterPath: null }
+
+  if (!raw || typeof raw === 'string') return empty
+
+  const poster = raw as File
+  if (!isAllowedPosterType(poster.type) || !isAllowedPosterSize(poster.size)) {
+    console.warn('Poster rejected:', poster.type, poster.size)
+    return empty
+  }
+
+  const path = `${userId}/posters/${posterFileName()}`
+
+  try {
+    const buffer = Buffer.from(await poster.arrayBuffer())
+    const { error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(path, buffer, {
+        cacheControl: '31536000',
+        upsert: false,
+        contentType: poster.type,
+      })
+
+    if (error) {
+      console.warn('Poster upload failed:', error.message)
+      return empty
+    }
+
+    const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
+    if (!data?.publicUrl) {
+      await removeStorageObject(supabase, path)
+      return empty
+    }
+
+    return { posterUrl: data.publicUrl, posterPath: path }
+  } catch (e) {
+    console.warn('Poster upload threw:', e)
+    return empty
   }
 }

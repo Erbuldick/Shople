@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import FollowButton from '@/components/social/FollowButton'
 import ProductCard from '@/components/product/ProductCard'
+import MarketplaceCloud from '@/components/product/MarketplaceCloud'
+import { groupProductsByMarketplace } from '@/lib/product-groups'
 import { trackEvent } from '@/lib/analytics'
 import {
   fetchComments,
@@ -23,6 +25,7 @@ export interface InfoPanelProduct {
   price: string
   imageUrl: string
   deeplink: string
+  affiliateUrl?: string | null
   marketplace?: Marketplace | null
   productId?: string | null
 }
@@ -84,6 +87,8 @@ export default function InfoPanel({
   // Защита от гонки: ответ по старому видео не должен перезаписать новое
   const currentVideoRef = useRef(videoId)
   const panelRef = useRef<HTMLDivElement>(null)
+  const productsTabRef = useRef<HTMLButtonElement>(null)
+  const commentsTabRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     currentVideoRef.current = videoId
@@ -180,11 +185,43 @@ export default function InfoPanel({
     [videoId, comments.length, onCommentCountChange]
   )
 
+  /**
+   * Клавиатура вкладок: `←`/`→` переключают, `Home`/`End` — к краям.
+   * Так работает паттерн ARIA Tabs; без этого вкладки доступны только мышью.
+   */
+  const handleTabKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLButtonElement>, current: InfoTab) => {
+      const target = event.currentTarget
+      // Стрелки в поле ввода комментария обрабатываются полем, а не вкладками
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+
+      const next: InfoTab | null =
+        event.key === 'ArrowRight' || event.key === 'ArrowLeft'
+          ? current === 'products'
+            ? 'comments'
+            : 'products'
+          : event.key === 'Home'
+            ? 'products'
+            : event.key === 'End'
+              ? 'comments'
+              : null
+
+      if (!next) return
+
+      event.preventDefault()
+      onTabChange(next)
+      // Фокус переезжает на выбранную вкладку, иначе он остаётся на скрытой
+      const ref = next === 'products' ? productsTabRef : commentsTabRef
+      ref.current?.focus()
+    },
+    [onTabChange]
+  )
+
   return (
     <div
       ref={panelRef}
       data-testid="info-panel"
-      className="flex flex-col gap-3 h-full w-full overflow-y-auto scrollbar-hide"
+      className="flex flex-col gap-3 h-full min-h-0 w-full"
     >
       {/* Автор */}
       {authorName && (
@@ -218,65 +255,86 @@ export default function InfoPanel({
         </div>
       )}
 
-      {/* Товары / Комментарии */}
-      <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40">
-        <div className="flex">
+      {/* Товары / Комментарии — тянется до низа экрана, скролл внутри.
+          Карточка автора фиксированной высоты, эта — забирает остаток
+          (flex-1 + min-h-0), иначе панель обрывалась на последней карточке. */}
+      <div className="rounded-3xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.06] shadow-2xl shadow-black/40 flex flex-col flex-1 min-h-0">
+        <div className="flex shrink-0" role="tablist" aria-label="Товары и комментарии">
           <button
+            id="tab-products"
+            ref={productsTabRef}
             onClick={() => onTabChange('products')}
-            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            onKeyDown={(event) => handleTabKeyDown(event, 'products')}
+            className={`flex-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${
               activeTab === 'products'
                 ? 'bg-white/10 text-white'
                 : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
             }`}
             aria-selected={activeTab === 'products'}
+            aria-controls="info-tab-panel"
+            tabIndex={activeTab === 'products' ? 0 : -1}
             role="tab"
           >
             Товары
           </button>
           <button
+            id="tab-comments"
+            ref={commentsTabRef}
             onClick={() => onTabChange('comments')}
-            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+            onKeyDown={(event) => handleTabKeyDown(event, 'comments')}
+            className={`flex-1 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${
               activeTab === 'comments'
                 ? 'bg-white/10 text-white'
                 : 'text-white/40 hover:text-white/60 hover:bg-white/[0.03]'
             }`}
             aria-selected={activeTab === 'comments'}
+            aria-controls="info-tab-panel"
+            tabIndex={activeTab === 'comments' ? 0 : -1}
             role="tab"
           >
             Комментарии
           </button>
         </div>
 
-        <div className="p-4">
+        <div
+          id="info-tab-panel"
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
+          className="p-4 flex-1 min-h-0 flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+        >
           {activeTab === 'products' ? (
             products.length > 0 ? (
-              <div data-panel-scroll className="space-y-2 max-h-72 overflow-y-auto">
-                {products.length > 1 && (
-                  <p className="text-[11px] text-white/35">
-                    {pluralize(products.length, PLURAL_FORMS.products)} в видео
-                  </p>
-                )}
-                {products.map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    title={item.title}
-                    price={item.price}
-                    imageUrl={item.imageUrl}
-                    deeplink={item.deeplink}
-                    marketplace={item.marketplace ?? null}
-                    productId={item.productId ?? null}
-                    videoId={videoId}
-                    onBuy={() => trackEvent(videoId, 'product_clicked', item.id)}
-                    showButton={true}
-                  />
+      <div data-panel-scroll className="space-y-2 flex-1 min-h-0 overflow-y-auto scroll-thin">
+                {groupProductsByMarketplace(products).map((group) => (
+                  <MarketplaceCloud key={group.marketplace ?? 'unknown'} group={group}>
+                    {group.items.map((item) => (
+                      <ProductCard
+                        key={item.id}
+                        title={item.title}
+                        price={item.price}
+                        imageUrl={item.imageUrl}
+                        deeplink={item.deeplink}
+                        affiliateUrl={item.affiliateUrl ?? null}
+                        marketplace={item.marketplace ?? null}
+                        productId={item.productId ?? null}
+                        videoId={videoId}
+                        onBuy={() => trackEvent(videoId, 'product_clicked', item.id)}
+                        showButton={true}
+                      />
+                    ))}
+                  </MarketplaceCloud>
                 ))}
               </div>
             ) : (
               <p className="text-white/40 text-sm">Товаров пока нет</p>
             )
           ) : (
-            <div className="space-y-3">
-              <div data-panel-scroll className="max-h-64 overflow-y-auto space-y-3">
+            <div className="flex flex-col flex-1 min-h-0 gap-3">
+              <div
+                data-panel-scroll
+                className="space-y-3 flex-1 min-h-0 overflow-y-auto scroll-thin"
+              >
                 {comments.length === 0 ? (
                   <p className="text-white/40 text-sm">
                     {commentsLoaded ? 'Комментариев пока нет' : 'Загрузка…'}
@@ -321,7 +379,8 @@ export default function InfoPanel({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-white/10">
+              {/* Поле ввода вне скролла: список листается, форма остаётся внизу */}
+              <div className="pt-2 border-t border-white/10 shrink-0">
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -363,14 +422,16 @@ export default function InfoPanel({
               </div>
             </div>
           )}
+
+          {/* Подсказка о комментариях — часть карточки, иначе под ней оставалась
+              полоска пустоты и панель казалась короче экрана */}
+          {commentCount > 0 && activeTab === 'products' && (
+            <p className="shrink-0 border-t border-white/10 px-3 py-2 text-[11px] text-white/30 text-center">
+              {pluralize(commentCount, PLURAL_FORMS.comments)} — открой вкладку
+            </p>
+          )}
         </div>
       </div>
-
-      {commentCount > 0 && activeTab === 'products' && (
-        <p className="text-[11px] text-white/30 text-center">
-          {pluralize(commentCount, PLURAL_FORMS.comments)} — открой вкладку
-        </p>
-      )}
     </div>
   )
 }

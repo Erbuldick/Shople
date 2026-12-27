@@ -8,6 +8,7 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 import { fetchPublicVideo } from './video'
+import { DataLoadError } from './errors'
 
 const baseRow = {
   id: 'v1',
@@ -114,14 +115,15 @@ describe('fetchPublicVideo', () => {
     await expect(fetchPublicVideo('v1')).resolves.toBeNull()
   })
 
-  it('возвращает null при ошибке запроса', async () => {
+  it('бросает ошибку загрузки при сбое запроса', async () => {
     const videos = createQueryMock({ data: null, error: { message: 'boom' } })
     mocks.createClient.mockResolvedValue({
       from: vi.fn(() => videos),
       auth: createAuthMock(null),
     })
 
-    await expect(fetchPublicVideo('v1')).resolves.toBeNull()
+    // 404 отдаём только когда записи нет; сбой базы — это ошибка, а не «нет видео»
+    await expect(fetchPublicVideo('v1')).rejects.toThrow(DataLoadError)
   })
 
   it('возвращает null, если видео не найдено', async () => {
@@ -206,8 +208,10 @@ describe('fetchPublicVideo', () => {
           id: 'p1',
           title: 'Первый',
           price: null,
+          priceValue: null,
           imageUrl: null,
           deeplink: null,
+          affiliateUrl: null,
           marketplace: null,
           productId: null,
         },
@@ -215,8 +219,10 @@ describe('fetchPublicVideo', () => {
           id: 'p2',
           title: 'Второй',
           price: '500 ₽',
+          priceValue: 500,
           imageUrl: 'https://cdn/p2.jpg',
           deeplink: 'https://wb.ru/2',
+          affiliateUrl: null,
           marketplace: 'wb',
           productId: '2',
         },

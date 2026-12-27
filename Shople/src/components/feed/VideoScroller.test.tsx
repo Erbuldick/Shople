@@ -31,6 +31,14 @@ function mockSlideOffsets(container: HTMLElement, height = 800, gap = 16) {
 }
 
 describe('VideoScroller — оконный рендер', () => {
+  it('объявляет ленту регионом, а слайды — группами с номерами', () => {
+    render(<VideoScroller items={makeItems(3)} activeIndex={0} onActiveChange={vi.fn()} />)
+
+    expect(screen.getByRole('region', { name: 'Лента видео' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Видео 1 из 3: Видео 0' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Видео 3 из 3: Видео 2' })).toBeInTheDocument()
+  })
+
   it('при 20 видео монтирует активный слайд и двух соседей', () => {
     render(<VideoScroller items={makeItems(20)} activeIndex={0} onActiveChange={vi.fn()} />)
 

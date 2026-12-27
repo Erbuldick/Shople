@@ -13,6 +13,7 @@ import {
   fetchIsFollowing,
   fetchCurrentUserId,
 } from './follows-server'
+import { DataLoadError } from './errors'
 
 const videoRow = {
   id: 'v1',
@@ -94,18 +95,18 @@ describe('fetchFollowingFeed', () => {
     expect(follows.eq).toHaveBeenCalledWith('follower_id', 'u1')
   })
 
-  it('возвращает пустой массив при ошибке выборки подписок', async () => {
+  it('бросает ошибку загрузки при сбое выборки подписок', async () => {
     const follows = createQueryMock({ data: null, error: { message: 'boom' } })
     mocks.createClient.mockResolvedValue({
       from: vi.fn(() => follows),
       auth: createAuthMock({ id: 'u1' }),
     })
 
-    await expect(fetchFollowingFeed()).resolves.toEqual([])
+    await expect(fetchFollowingFeed()).rejects.toThrow(DataLoadError)
     expect(consoleError).toHaveBeenCalled()
   })
 
-  it('возвращает пустой массив при ошибке выборки видео', async () => {
+  it('бросает ошибку загрузки при сбое выборки видео', async () => {
     const follows = createQueryMock({
       data: [{ following_id: 'author-1' }],
       error: null,
@@ -120,7 +121,7 @@ describe('fetchFollowingFeed', () => {
       auth: createAuthMock({ id: 'u1' }),
     })
 
-    await expect(fetchFollowingFeed()).resolves.toEqual([])
+    await expect(fetchFollowingFeed()).rejects.toThrow(DataLoadError)
     expect(consoleError).toHaveBeenCalled()
   })
 

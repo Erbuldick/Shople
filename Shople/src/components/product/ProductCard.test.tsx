@@ -115,4 +115,66 @@ describe('ProductCard', () => {
     expect(image?.getAttribute('src')).toBe('https://cdn.example.com/product.jpg')
     expect(image?.getAttribute('srcset')).toBeNull()
   })
+
+  it('показывает метку маркетплейса рядом с ценой', () => {
+    render(
+      <ProductCard title="Наушники" price="990 ₽" imageUrl="" deeplink="#" marketplace="ozon" />
+    )
+
+    expect(screen.getByText('Ozon')).toBeTruthy()
+    expect(screen.getByTestId('product-price').textContent).toBe('990 ₽')
+  })
+
+  it('не дублирует маркетплейс, если он уже в названии', () => {
+    // Фолбэк «Товар Ozon» уже содержит бренд
+    render(<ProductCard title="Товар Ozon" price="" imageUrl="" deeplink="#" marketplace="ozon" />)
+
+    expect(screen.queryByText('Ozon')).toBeNull()
+  })
+
+  it('неизвестный маркетплейс не показывается меткой', () => {
+    render(<ProductCard title="Товар" price="100 ₽" imageUrl="" deeplink="#" marketplace="aliexpress" />)
+
+    expect(screen.queryByText('aliexpress')).toBeNull()
+    expect(screen.getByTestId('product-price').textContent).toBe('100 ₽')
+  })
+
+  it('партнёрская ссылка Mobzio приоритетнее канонической и без UTM', () => {
+    render(
+      <ProductCard
+        title="Лампа"
+        price="100 ₽"
+        imageUrl=""
+        deeplink="https://www.ozon.ru/product/1/"
+        affiliateUrl="https://brand.mobz.site/abc123"
+        marketplace="ozon"
+        productId="1"
+        videoId="video-1"
+        showButton
+      />
+    )
+
+    fireEvent.click(screen.getByLabelText('Купить'))
+
+    expect(openProductUrl).toHaveBeenCalledWith('https://brand.mobz.site/abc123')
+  })
+
+  it('без партнёрской ссылки ведёт по канонической', () => {
+    render(
+      <ProductCard
+        title="Лампа"
+        price="100 ₽"
+        imageUrl=""
+        deeplink="https://www.ozon.ru/product/1/"
+        affiliateUrl={null}
+        marketplace="ozon"
+        productId="1"
+        showButton
+      />
+    )
+
+    fireEvent.click(screen.getByLabelText('Купить'))
+
+    expect(openProductUrl).toHaveBeenCalledWith('https://www.ozon.ru/product/1/?utm_source=shople&utm_medium=video')
+  })
 })

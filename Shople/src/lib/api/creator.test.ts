@@ -13,6 +13,7 @@ import {
   fetchSavedVideos,
   fetchLatestVideos,
 } from './creator'
+import { DataLoadError } from './errors'
 
 const EMPTY_STATS = {
   totalViews: 0,
@@ -152,14 +153,15 @@ describe('fetchMyVideos', () => {
     await expect(fetchMyVideos()).resolves.toEqual([])
   })
 
-  it('возвращает пустой массив при ошибке запроса', async () => {
+  it('бросает ошибку загрузки, а не возвращает пустой список', async () => {
     const builder = createQueryMock({ data: null, error: { message: 'boom' } })
     mocks.createClient.mockResolvedValue({
       from: vi.fn(() => builder),
       auth: createAuthMock({ id: 'u1' }),
     })
 
-    await expect(fetchMyVideos()).resolves.toEqual([])
+    // Пусто и «не удалось загрузить» — разные состояния: страница покажет «Повторить»
+    await expect(fetchMyVideos()).rejects.toThrow(DataLoadError)
     expect(consoleError).toHaveBeenCalled()
   })
 
@@ -203,14 +205,14 @@ describe('fetchSavedVideos', () => {
     await expect(fetchSavedVideos()).resolves.toEqual([])
   })
 
-  it('возвращает пустой массив при ошибке запроса', async () => {
+  it('бросает ошибку загрузки, а не возвращает пустой список', async () => {
     const builder = createQueryMock({ data: null, error: { message: 'boom' } })
     mocks.createClient.mockResolvedValue({
       from: vi.fn(() => builder),
       auth: createAuthMock({ id: 'u1' }),
     })
 
-    await expect(fetchSavedVideos()).resolves.toEqual([])
+    await expect(fetchSavedVideos()).rejects.toThrow(DataLoadError)
     expect(consoleError).toHaveBeenCalled()
   })
 

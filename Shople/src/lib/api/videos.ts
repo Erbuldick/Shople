@@ -1,8 +1,9 @@
-import { unstable_cache } from 'next/cache'
+﻿import { unstable_cache } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAnonClient } from '@/lib/supabase/anon'
 import { getCurrentUserId } from '@/lib/auth/current-user'
 import { toFeedProducts } from '@/lib/video-mapping'
+import { failLoading } from './errors'
 import { fetchVideoStatsWith } from './stats'
 import type { FeedItemData } from '@/types'
 
@@ -54,6 +55,10 @@ async function fetchFeedBase(
       author_id:creator_id,
       video_products (
         position,
+        display_title,
+        display_price,
+        display_image_url,
+        display_deeplink,
         products (
           id,
           title,
@@ -71,8 +76,9 @@ async function fetchFeedBase(
     .range(offset, offset + limit - 1)
 
   if (error) {
-    console.error('Error fetching videos:', error.message)
-    return []
+    // Пустая лента и упавший запрос — разные состояния: страница покажет
+    // «Повторить», а не «здесь пока ничего нет»
+    failLoading('feed', error)
   }
 
   const videoIds = (videos || []).map((v) => v.id)

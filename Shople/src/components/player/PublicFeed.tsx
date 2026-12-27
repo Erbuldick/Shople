@@ -2,6 +2,7 @@
 
 import { lazy, Suspense } from 'react'
 import { useRouter } from 'next/navigation'
+import { FeedSkeleton } from '@/components/ui/Skeleton'
 import type { FeedItemData } from '@/types'
 
 interface PublicFeedProps {
@@ -13,11 +14,14 @@ interface PublicFeedProps {
 
 const LazyFeedStage = lazy(() => import('@/components/feed/FeedStage'))
 
-const LoadingPlaceholder = () => (
-  <div className="flex items-center justify-center h-screen bg-black">
-    <div className="text-white/20 text-lg">Загрузка...</div>
-  </div>
-)
+/**
+ * Заглушка на время подгрузки чанка сцены.
+ *
+ * Раньше здесь была надпись «Загрузка...» по центру — она не совпадала с
+ * готовой лентой и давала скачок. Теперь это тот же скелетон, что и у
+ * `loading.tsx`, поэтому переход незаметнее.
+ */
+const LoadingPlaceholder = () => <FeedSkeleton />
 
 export default function PublicFeed({ items, nextOffset = null, sort = 'recent' }: PublicFeedProps) {
   const router = useRouter()

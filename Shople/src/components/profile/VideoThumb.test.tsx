@@ -49,22 +49,34 @@ describe('VideoThumb', () => {
     expect(video.getAttribute('playsinline')).not.toBeNull()
   })
 
-  it('при hoverPlay запускает видео при наведении и ставит паузу при уходе', async () => {
+  it('при hoverPlay не ставит src, пока нет наведения', () => {
+    const { container } = render(
+      <VideoThumb src="https://cdn/video.mp4" poster="https://cdn/poster.jpg" title="Видео" hoverPlay />
+    )
+
+    expect(container.querySelector('video')).toBeNull()
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://cdn/poster.jpg')
+  })
+
+  it('при hoverPlay запускает видео при наведении и снимает src при уходе', async () => {
     const { container } = render(
       <VideoThumb src="https://cdn/video.mp4" title="Видео" hoverPlay />
     )
     const wrapper = container.firstElementChild as HTMLElement
 
+    expect(container.querySelector('video')).toBeNull()
+
     await act(async () => {
       fireEvent.mouseEnter(wrapper)
     })
+    const video = container.querySelector('video') as HTMLVideoElement
+    expect(video.getAttribute('src')).toBe('https://cdn/video.mp4')
     expect(play).toHaveBeenCalled()
 
     await act(async () => {
       fireEvent.mouseLeave(wrapper)
     })
-    expect(pause).toHaveBeenCalled()
-    expect((container.querySelector('video') as HTMLVideoElement).currentTime).toBe(0)
+    expect(container.querySelector('video')).toBeNull()
   })
 
   it('в управляемом режиме слушается prop playing', async () => {
@@ -72,14 +84,14 @@ describe('VideoThumb', () => {
       <VideoThumb src="https://cdn/video.mp4" title="Видео" playing={false} />
     )
 
-    expect(pause).toHaveBeenCalled()
+    expect(container.querySelector('video')).toBeNull()
 
     await act(async () => {
       rerender(<VideoThumb src="https://cdn/video.mp4" title="Видео" playing />)
     })
+    expect(container.querySelector('video')?.getAttribute('src')).toBe('https://cdn/video.mp4')
     expect(play).toHaveBeenCalled()
 
-    // В управляемом режиме hover игнорируется
     play.mockClear()
     await act(async () => {
       fireEvent.mouseEnter(container.firstElementChild as HTMLElement)

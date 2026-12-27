@@ -15,7 +15,7 @@ import {
 import { ChevronLeftIcon, LoginIcon, LogoutIcon, UploadIcon } from './icons'
 
 interface AppSidebarProps {
-  user?: { name: string; id: string; username?: string | null } | null
+  user?: { name: string; id: string; username?: string | null; avatarUrl?: string | null } | null
   onLogout?: () => void
 }
 
@@ -185,9 +185,20 @@ export default function AppSidebar({ user, onLogout }: AppSidebarProps) {
           {isLoggedIn ? (
             <>
               <div className="flex items-center gap-2 overflow-hidden bg-[#222] rounded-2xl h-14 px-2">
-                <span className="w-8 h-8 flex-shrink-0 rounded-full bg-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] text-sm font-bold">
-                  {displayName[0]?.toUpperCase() || 'U'}
-                </span>
+                {user?.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    width={32}
+                    height={32}
+                    className="w-8 h-8 flex-shrink-0 rounded-full object-cover bg-white/5"
+                  />
+                ) : (
+                  <span className="w-8 h-8 flex-shrink-0 rounded-full bg-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] text-sm font-bold">
+                    {displayName[0]?.toUpperCase() || 'U'}
+                  </span>
+                )}
                 <span className={`min-w-0 ${labelClass(isCollapsed)}`}>
                   <span className="block text-sm text-white font-medium truncate">
                     {displayName}

@@ -3,11 +3,16 @@
 ## Prerequisites
 
 ### Accounts needed:
-- [Vercel](https://vercel.com) — frontend hosting
-- [Render](https://render.com) — proxy service hosting
-- [Supabase](https://supabase.com) — database + auth
-- [VdoHide](https://vdohide.com) — video hosting + HLS
+- [Render](https://render.com) — хостинг приложения (web) и прокси
+- [Supabase](https://supabase.com) — база, auth, Storage для картинок
+- [Cloudflare R2](https://developers.cloudflare.com/r2/) — **видео** (egress бесплатный)
 - [Mobzio](https://mobzio.com) — deeplinks (optional for v1)
+
+> **Почему видео не в Supabase.** Пока видео раздавались из Supabase Storage,
+> бесплатный план выбрал квоту кэшированного трафика, и проект получил `402`
+> на всех сервисах — упали вход, лента и загрузка. Поэтому видео уходят в R2
+> (см. раздел «Хранилище видео» ниже). В Supabase остаются база, Auth, обложки
+> и аватары — их трафик измеряется мегабайтами.
 
 ---
 
@@ -41,6 +46,9 @@ supabase db push
 
 ## 2. Vercel Deployment (Frontend)
 
+> **Не используется.** Прод живёт на Render (`web` + `proxy`). Раздел оставлен
+> как справка, если понадобится переехать на статический хостинг.
+
 ### Connect Repository
 ```bash
 # From Shople directory
@@ -71,6 +79,11 @@ git push -u origin main
 ---
 
 ## 3. Render Deployment (Proxy)
+
+> **Исторический раздел.** Прокси в `proxy/` писался под VdoHide, но
+> провайдер так и не выдал API-ключ (страница ключей отдаёт ошибку), поэтому
+> сейчас видео грузятся напрямую в Cloudflare R2 из `POST /api/upload`.
+> Раздел оставлен как справка по прежней схеме.
 
 ### Setup Render Service
 1. Go to render.com → New → Web Service
@@ -106,7 +119,10 @@ curl https://shople-proxy.onrender.com/api/videos/published
 
 ---
 
-## 4. VdoHide Setup
+### VdoHide Setup (историческое, не используется)
+
+> Сервис не выдал API-ключ (страница ключей отдаёт ошибку), поэтому видео
+> грузятся в R2. Раздел оставлен, чтобы было понятно, откуда взялся `proxy/`.
 
 ### Create Account
 1. Go to vdohide.com → Sign Up
@@ -121,6 +137,79 @@ curl -X POST https://shople-proxy.onrender.com/api/upload \
   -F "title=Test Video" \
   -F "productUrl=https://wildberries.ru/catalog/12345"
 ```
+
+---
+
+## 4. Хранилище видео: Cloudflare R2
+
+### Зачем
+Egress R2 не тарифицируется вообще, 10 ГБ хранения и миллион записей в месяц —
+бесплатно ([прайс R2](https://developers.cloudflare.com/r2/pricing/)). Трафик
+просмотров больше не расходует квоту Supabase.
+
+### Создать бакет
+1. Cloudflare dashboard → R2 → **Create bucket**, имя: `shople-videos`.
+2. Region: Automatic.
+3. Включить публичный доступ к объектам: bucket → Settings → **Public access**
+   → либо `r2.dev`-домен (для теста), либо свой домен (для прода).
+   Скопировать получившийся домен — это `R2_PUBLIC_BASE_URL`.
+
+### Создать токен
+1. R2 → **Manage R2 API Tokens** → Create API token.
+2. Permissions: **Object Read & Write**, ограничить одним бакетом `shople-videos`.
+3. Сохранить `Access Key ID` и `Secret Access Key` (секрет показывается один раз),
+   `Account ID` виден в правом верхнем углу R2.
+
+### CORS для плеера
+Bucket → Settings → CORS policy: разрешить `GET`, `HEAD` (и `Range` для перемотки)
+с домена приложения:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://your-domain.example"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges"],
+    "MaxAgeSeconds": 86400
+  }
+]
+```
+
+### Переменные окружения
+```
+R2_ACCOUNT_ID=your-account-id
+R2_ACCESS_KEY_ID=your-access-key
+R2_SECRET_ACCESS_KEY=your-secret-key
+R2_BUCKET=shople-videos
+R2_PUBLIC_BASE_URL=https://pub-xxxxxxxx.r2.dev
+```
+
+Все пять обязательны. Если хотя бы одной нет, приложение работает как раньше —
+пишет видео в Supabase Storage. Это аварийный откат без правки кода.
+
+### Перенести уже загруженные видео
+```bash
+cd Shople
+SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+SUPABASE_SERVICE_KEY=your-service-role-key \
+R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
+R2_BUCKET=shople-videos R2_PUBLIC_BASE_URL=https://pub-xxxxxxxx.r2.dev \
+node scripts/migrate-videos-to-r2.mjs            # пробный прогон, ничего не меняет
+
+# затем перенос и, при желании, очистка Supabase Storage:
+node scripts/migrate-videos-to-r2.mjs --apply --delete
+```
+
+### Проверить
+1. Загрузить видео в приложении.
+2. В базе `videos.hls_url` должен начинаться с `R2_PUBLIC_BASE_URL`.
+3. Файл открывается по этому адресу (`curl -I`), в Supabase Storage новых
+   видео нет.
+
+### Если R2 вернёт 403
+Почти всегда одно из двух: не включён публичный доступ к бакету или у токена
+нет прав на объекты. `SignatureDoesNotMatch` в ответе — про ключи токена.
 
 ---
 
@@ -208,10 +297,21 @@ app.use(cors({
 
 | Service | Free Limit | Monthly Cost |
 |---------|-----------|--------------|
-| Vercel | 100GB bandwidth | $0 |
 | Render | 750 hours/month | $0 |
-| Supabase | 500MB DB, 50k MAU | $0 |
-| VdoHide | Free to start | $0 |
+| Supabase | 500MB DB, 5GB egress (картинки и API) | $0 |
+| Cloudflare R2 | 10GB storage, 1M записей, **egress бесплатный** | $0 |
 | Mobzio | 200 transitions (trial) | $0-700₽ |
 
-**Total: $0/month** for prototype phase
+**Итого: $0/мес**, пока видео укладываются в 10 ГБ хранения R2.
+
+### Про квоты Supabase
+
+Бесплатный план ограничивает исходящий трафик, и превышение не «снижает
+скорость», а **полностью блокирует проект**: все сервисы отвечают `402`,
+включая Auth и базу. Ровно это случилось, когда видео раздавались из Storage.
+
+Поэтому правило: **видео в R2, в Supabase — база, Auth и мелкие картинки**
+(обложки ~100 КБ, аватары). Если проект всё же заблокирован по квоте, вариантов
+два — перейти на Pro (снимает блокировку сразу) или ждать начала нового
+периода; перенос файлов на блокировку не влияет, она снимается только этими
+двумя способами.

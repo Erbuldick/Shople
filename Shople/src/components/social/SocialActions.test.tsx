@@ -26,6 +26,25 @@ describe('SocialActions', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThan(0)
   })
 
+  it('сообщает состояние лайка и сохранения через aria-pressed', () => {
+    const { rerender } = render(<SocialActions videoId="v1" isLiked={false} isSaved={false} />)
+
+    expect(screen.getByLabelText('Нравится')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByLabelText('Сохранить')).toHaveAttribute('aria-pressed', 'false')
+
+    rerender(<SocialActions videoId="v1" isLiked isSaved />)
+
+    expect(screen.getByLabelText('Нравится')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Сохранить')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('остальные кнопки не объявляются переключателями', () => {
+    render(<SocialActions videoId="v1" onComments={vi.fn()} onReport={vi.fn()} />)
+
+    expect(screen.getByLabelText('Комментарии')).not.toHaveAttribute('aria-pressed')
+    expect(screen.getByLabelText('Пожаловаться')).not.toHaveAttribute('aria-pressed')
+  })
+
   it('клик по лайку вызывает onLike с videoId и новым состоянием', () => {
     const onLike = vi.fn()
     render(<SocialActions videoId="v1" likeCount={0} onLike={onLike} />)

@@ -8,6 +8,7 @@ node_modules/
 
 # Next.js
 /.next/
+/.next-e2e/
 /out/
 
 # Proxy (РѕС‚РґРµР»СЊРЅС‹Р№ РїР°РєРµС‚, СЃРѕР±РёСЂР°РµС‚СЃСЏ РІ dist)
@@ -53,3 +54,6 @@ render.yaml
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Временный файл с текстом коммита (PowerShell плохо переносит многострочные сообщения)
+.git-commit-msg.tmp

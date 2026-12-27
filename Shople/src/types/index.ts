@@ -71,6 +71,8 @@ export interface FeedProduct {
   price: string
   imageUrl: string
   deeplink: string
+  /** Партнёрская короткая ссылка (Mobzio): приоритетнее `deeplink`. */
+  affiliateUrl?: string
   marketplace?: Marketplace
   productId?: string
 }

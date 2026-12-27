@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { VIDEO_CATEGORIES } from '@/lib/categories'
 import Select from '@/components/ui/Select'
+import ProductEditor from './ProductEditor'
 
 interface VideoEditModalProps {
   open: boolean
@@ -98,7 +99,7 @@ export default function VideoEditModal({
       }}
     >
       <div
-        className="w-full max-w-md bg-[#222] rounded-2xl p-6"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto scrollbar-hide bg-[#222] rounded-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-white font-semibold text-lg mb-4">Редактировать видео</h2>
@@ -147,6 +148,13 @@ export default function VideoEditModal({
               placeholder="Без категории"
               ariaLabel="Категория видео"
             />
+          </div>
+
+          <div className="pt-2 border-t border-white/10">
+            {/* Без onChanged: правка товаров не меняет карточку видео, а полный
+                router.refresh() перемонтировал редактор — нажатия стрелок и
+                сохранения терялись в момент перерисовки */}
+            <ProductEditor videoId={videoId} />
           </div>
         </div>
 

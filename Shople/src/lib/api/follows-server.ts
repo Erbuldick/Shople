@@ -1,5 +1,6 @@
-import { createClient } from '@/lib/supabase/server'
+﻿import { createClient } from '@/lib/supabase/server'
 import { toFeedProducts } from '@/lib/video-mapping'
+import { failLoading } from './errors'
 import { fetchVideoStatsWith } from './stats'
 import type { FeedItemData } from '@/types'
 
@@ -33,8 +34,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
     .eq('follower_id', user.id)
 
   if (followsError) {
-    console.error('[following] follows query error:', followsError.message)
-    return []
+    failLoading('following-follows', followsError)
   }
 
   const authorIds = (follows || []).map((f: { following_id: string }) => f.following_id)
@@ -55,6 +55,10 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
       profiles (display_name, username, avatar_url),
       video_products (
         position,
+        display_title,
+        display_price,
+        display_image_url,
+        display_deeplink,
         products (id, title, price, image_url, deeplink, marketplace, product_id)
       )
     `)
@@ -64,8 +68,7 @@ export async function fetchFollowingFeed(limit = 50): Promise<FeedItemData[]> {
     .limit(limit)
 
   if (error) {
-    console.error('[following] videos query error:', error.message)
-    return []
+    failLoading('following-videos', error)
   }
 
   const rows = data || []

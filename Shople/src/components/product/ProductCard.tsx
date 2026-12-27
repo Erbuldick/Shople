@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { buildProductUrl, withAttribution, openProductUrl } from '@/lib/deeplink'
+import { isKnownMarketplace, marketplaceLabel } from '@/lib/marketplace'
 import type { Marketplace } from '@/types'
 
 interface ProductCardProps {
@@ -9,19 +10,32 @@ interface ProductCardProps {
   price: string
   imageUrl: string
   deeplink?: string
+  /** Партнёрская короткая ссылка (Mobzio): приоритетнее `deeplink`. */
+  affiliateUrl?: string | null
   /** Для fallback-ссылки, если deeplink не задан */
-  marketplace?: Marketplace | null
+  marketplace?: Marketplace | string | null
   productId?: string | null
   videoId?: string
   onBuy?: (productTitle: string) => void
   showButton?: boolean
 }
 
+/**
+ * Карточка товара — главный элемент витрины.
+ *
+ * Название приходит уже нормализованным (`mapVideoProducts`): оверрайд →
+ * каталог → «Товар <маркетплейс>». Здесь только раскладка и фолбэки картинки.
+ * Маркетплейс показываем меткой, если название его ещё не содержит —
+ * иначе «Товар Ozon · Ozon» дублировался бы.
+ *
+ * Ссылка: партнёрская (Mobzio) → каноническая → собранная по маркетплейсу.
+ */
 export default function ProductCard({
   title,
   price,
   imageUrl,
   deeplink = '#',
+  affiliateUrl = null,
   marketplace = null,
   productId = null,
   videoId,
@@ -36,9 +50,21 @@ export default function ProductCard({
     setImageFailed(false)
   }, [imageUrl])
 
-  const baseUrl = buildProductUrl({ deeplink, marketplace, productId })
-  const url = withAttribution(baseUrl, marketplace, videoId)
+  const resolvedMarketplace: Marketplace | null = isKnownMarketplace(marketplace ?? null)
+    ? (marketplace as Marketplace)
+    : null
+
+  const baseUrl = buildProductUrl({
+    deeplink,
+    affiliateUrl,
+    marketplace: resolvedMarketplace,
+    productId,
+  })
+  const url = withAttribution(baseUrl, resolvedMarketplace, videoId)
   const hasLink = url !== '#'
+
+  const label = marketplaceLabel(resolvedMarketplace)
+  const showMarketplace = !!label && !title.toLowerCase().includes(label.toLowerCase())
 
   const handleBuy = () => {
     if (hasLink) {
@@ -74,9 +100,20 @@ export default function ProductCard({
           <h3 className="text-white/90 font-medium text-xs leading-snug line-clamp-2 mb-1">
             {title}
           </h3>
-          {price ? (
-            <p className="text-[var(--accent)] font-semibold text-sm">{price}</p>
-          ) : null}
+          {(showMarketplace || price) && (
+            <p className="text-[11px] leading-none flex items-center gap-1.5 flex-wrap">
+              {showMarketplace && <span className="text-white/35">{label}</span>}
+              {showMarketplace && price && <span className="text-white/20">·</span>}
+              {price && (
+                <span
+                  className="text-[var(--accent)] font-semibold text-sm"
+                  data-testid="product-price"
+                >
+                  {price}
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
         {/* Buy button */}

@@ -41,7 +41,9 @@ export default defineConfig({
     },
   ],
   // Свой dev-сервер на отдельном порту: reuseExistingServer выключен,
-  // иначе можно случайно подключиться к чужому/устаревшему серверу
+  // иначе можно случайно подключиться к чужому/устаревшему серверу.
+  // Отдельная папка сборки (.next-e2e) — чтобы сервер тестов не делил
+  // артефакты с локальным `npm run dev` на 3000.
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
@@ -51,6 +53,7 @@ export default defineConfig({
         timeout: 120_000,
         env: {
           NEXT_TELEMETRY_DISABLED: '1',
+          NEXT_DIST_DIR: '.next-e2e',
         },
       },
 })

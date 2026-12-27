@@ -95,6 +95,9 @@ export default function VideoScroller({
     <div
       ref={containerRef}
       data-testid="feed-scroller"
+      // Ориентир для скринридера: понятно, что это лента, а не безымянный скролл
+      role="region"
+      aria-label="Лента видео"
       className="relative w-full h-full overflow-y-auto bg-black scrollbar-hide lg:space-y-4"
       style={{ scrollSnapType: 'y mandatory' }}
     >
@@ -108,6 +111,9 @@ export default function VideoScroller({
             key={item.id}
             data-active={index === activeIndex}
             data-index={index}
+            role="group"
+            aria-roledescription="слайд"
+            aria-label={`Видео ${index + 1} из ${items.length}${item.title ? `: ${item.title}` : ''}`}
             className="relative w-full h-full snap-start snap-always lg:overflow-hidden lg:rounded-[2.5rem]"
           >
             {inWindow ? (

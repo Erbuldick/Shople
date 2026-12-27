@@ -13,6 +13,12 @@
     --text-primary: #ffffff;
     --text-secondary: rgba(255, 255, 255, 0.6);
     --text-tertiary: rgba(255, 255, 255, 0.3);
+
+    /* Self-hosted шрифты (пакеты @fontsource-variable): раньше эти переменные
+       подставлял next/font, но он тянул файлы с fonts.gstatic.com при каждой
+       холодной сборке. Теперь семейства приходят из CSS пакета, сеть не нужна. */
+    --font-manrope: 'Manrope Variable';
+    --font-dm-sans: 'DM Sans Variable';
   }
 
   * {
@@ -69,7 +75,7 @@
   /* Кнопка — мягкая, с градиентом */
   .fade-button {
     @apply bg-[var(--accent)] text-white font-semibold py-3 px-6 rounded-2xl transition-all duration-300;
-    font-family: 'Manrope', sans-serif;
+    font-family: var(--font-manrope), sans-serif;
   }
 
   .fade-button:hover {
@@ -95,7 +101,7 @@
   /* Инпут — минималистичный */
   .fade-input {
     @apply bg-[var(--surface-overlay)] text-white placeholder-[var(--text-tertiary)] py-3.5 px-5 rounded-2xl transition-all duration-300 focus:border-0;
-    font-family: 'DM Sans', sans-serif;
+    font-family: var(--font-dm-sans), sans-serif;
   }
 
   .fade-input:focus {
@@ -169,6 +175,46 @@
     display: none;
   }
 
+  /* Тонкий, но заметный скроллбар: панель товаров/комментариев должна
+     показывать, что контент не влез (ползунок виден, трек — нет). */
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  }
+
+  .scroll-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .scroll-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.28);
+    border-radius: 100px;
+  }
+
+  .scroll-thin::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.45);
+  }
+
   /* При смене видео панель не должна мигать: контент меняется без анимации
      прозрачности — иначе карточки товаров «вспыхивают» при листании. */
+}
+
+/*
+ * Пользователь попросил систему «меньше движения» — убираем анимации
+ * и плавную прокрутку. Лента при этом остаётся рабочей: смена слайдов
+ * происходит мгновенно.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

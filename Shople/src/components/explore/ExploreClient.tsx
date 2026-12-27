@@ -6,11 +6,14 @@ import type { ExploreData, ExploreVideo } from '@/lib/api/explore'
 import VideoPreviewModal from '@/components/profile/VideoPreviewModal'
 import { buildProductUrl, openProductUrl, isMobileUserAgent } from '@/lib/deeplink'
 import VideoThumb from '@/components/profile/VideoThumb'
+import MarketplaceCloud from '@/components/product/MarketplaceCloud'
+import { groupProductsByMarketplace } from '@/lib/product-groups'
 
 export default function ExploreClient({ data }: { data: ExploreData }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string>('all')
   const [preview, setPreview] = useState<ExploreVideo | null>(null)
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
 
   const videos = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -83,12 +86,14 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                 <div
                   className="relative rounded-3xl overflow-hidden bg-[var(--surface-card)]"
                   style={{ aspectRatio: '9 / 16' }}
+                  onMouseEnter={() => setHoveredId(video.id)}
+                  onMouseLeave={() => setHoveredId((current) => (current === video.id ? null : current))}
                 >
                   <VideoThumb
                     src={video.hlsUrl}
                     poster={video.thumbnailUrl}
                     title={video.title}
-                    hoverPlay
+                    playing={hoveredId === video.id}
                   />
 
                   {/* Верхнее затемнение — для читаемости бейджей */}
@@ -125,16 +130,19 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
           </div>
         )}
 
-        {/* Товары */}
+        {/* Товары — облачка по маркетплейсам */}
         {data.products.length > 0 && (
           <div>
             <h2 className="text-lg font-bold mb-4">
               Товары в видео
               <span className="text-white/30 font-normal text-sm ml-2">{data.products.length}</span>
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-              {data.products.map((product) => (
-                <div key={product.id} className="bg-[#222] rounded-2xl overflow-hidden">
+            <div className="space-y-3">
+              {groupProductsByMarketplace(data.products).map((group) => (
+                <MarketplaceCloud key={group.marketplace ?? 'unknown'} group={group}>
+                  <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 p-1">
+                    {group.items.map((product) => (
+                      <div key={product.id} className="bg-[#222] rounded-2xl overflow-hidden">
                   <div className="relative bg-[var(--surface-overlay)]" style={{ aspectRatio: '1 / 1' }}>
                     {product.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -159,6 +167,7 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                     {(() => {
                       const url = buildProductUrl({
                         deeplink: product.deeplink,
+                        affiliateUrl: product.affiliateUrl,
                         marketplace: product.marketplace as any,
                         productId: product.productId,
                       })
@@ -188,6 +197,9 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                     })()}
                   </div>
                 </div>
+              ))}
+                  </div>
+                </MarketplaceCloud>
               ))}
             </div>
           </div>

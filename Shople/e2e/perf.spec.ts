@@ -17,21 +17,24 @@ test.describe('Бюджеты производительности', () => {
     expect(supabaseRequests.length).toBeLessThanOrEqual(6)
   })
 
-  test('P2: в DOM не больше 3 элементов <video>', async ({ page }) => {
+  test('P2: в DOM не больше 5 элементов <video>', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
 
+    // Окно рендера ±2 (активный + по два соседа): плеер уже смонтирован,
+    // поэтому при листании нет чёрного кадра
     const count = await page.locator('video').count()
-    expect(count).toBeLessThanOrEqual(3)
+    expect(count).toBeLessThanOrEqual(5)
   })
 
-  test('P3: не больше 2 видео с загруженным src', async ({ page }) => {
+  test('P3: src есть только у активного видео', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await page.waitForTimeout(800)
 
+    // Соседние слайды смонтированы, но без src: файл качает только активный.
     const withSrc = await page.evaluate(
       () => Array.from(document.querySelectorAll('video')).filter((v) => !!v.getAttribute('src')).length
     )
-    expect(withSrc).toBeLessThanOrEqual(2)
+    expect(withSrc).toBeLessThanOrEqual(1)
   })
 
   test('P4: hls.js не загружается на MP4-ленте', async ({ page }) => {

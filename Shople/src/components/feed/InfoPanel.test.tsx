@@ -68,6 +68,90 @@ describe('InfoPanel', () => {
     expect(screen.getByTestId('follow-button')).toBeInTheDocument()
   })
 
+  it('группирует товары по маркетплейсам в облачка', () => {
+    render(
+      <InfoPanel
+        {...baseProps}
+        products={[
+          { ...baseProps.products[0], id: 'p1', marketplace: 'ozon', title: 'Кроссовки Ozon' },
+          { ...baseProps.products[0], id: 'p2', marketplace: 'ozon', title: 'Куртка Ozon' },
+          {
+            ...baseProps.products[0],
+            id: 'p3',
+            marketplace: 'wb',
+            title: 'Шапка WB',
+            deeplink: 'https://wildberries.ru/catalog/3/detail.aspx',
+          },
+        ]}
+      />
+    )
+
+    const clouds = screen.getAllByTestId('marketplace-cloud')
+    expect(clouds).toHaveLength(2)
+    expect(clouds[0].textContent).toContain('Ozon')
+    expect(clouds[0].textContent).toContain('2')
+    expect(clouds[1].textContent).toContain('Wildberries')
+    expect(screen.getByText('Шапка WB')).toBeInTheDocument()
+  })
+
+  it('один товар — всё равно одно облачко, без общей подписи «в видео»', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    const clouds = screen.getAllByTestId('marketplace-cloud')
+    expect(clouds).toHaveLength(1)
+    expect(clouds[0].getAttribute('data-marketplace')).toBe('ozon')
+    expect(screen.queryByText(/в видео/i)).toBeNull()
+  })
+
+  it('товар без маркетплейса попадает в «Другой магазин»', () => {
+    render(
+      <InfoPanel
+        {...baseProps}
+        products={[{ ...baseProps.products[0], marketplace: null }]}
+      />
+    )
+
+    const cloud = screen.getByTestId('marketplace-cloud')
+    expect(cloud.textContent).toContain('Другой магазин')
+    expect(cloud.getAttribute('data-marketplace')).toBe('unknown')
+  })
+
+  it('панель товаров тянется до низа и скроллится внутри', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    const panel = screen.getByTestId('info-panel')
+    // Корень — колонка на всю высоту, без собственного скролла
+    expect(panel.className).toContain('h-full')
+    expect(panel.className).toContain('flex-col')
+    expect(panel.className).not.toContain('overflow-y-auto')
+
+    // Карточка «Товары/Комментарии» забирает остаток высоты
+    const tabCard = panel.querySelectorAll(':scope > div')[1] as HTMLElement
+    expect(tabCard.className).toContain('flex-1')
+    expect(tabCard.className).toContain('min-h-0')
+
+    // Скролл — внутри списка, с видимым тонким ползунком и без жёсткого max-h
+    const scroller = panel.querySelector('[data-panel-scroll]') as HTMLElement
+    expect(scroller.className).toContain('overflow-y-auto')
+    expect(scroller.className).toContain('scroll-thin')
+    expect(scroller.className).not.toContain('scrollbar-hide')
+    expect(scroller.className).not.toMatch(/max-h-/)
+
+    // Подсказка о комментариях — внутри карточки, иначе под ней остаётся
+    // полоска пустоты и панель кажется короче экрана
+    expect(panel.children).toHaveLength(2)
+  })
+
+  it('подсказка о комментариях лежит внутри карточки вкладок', () => {
+    render(<InfoPanel {...baseProps} commentCount={2} />)
+
+    const panel = screen.getByTestId('info-panel')
+    const tabCard = panel.querySelectorAll(':scope > div')[1] as HTMLElement
+
+    expect(panel.children).toHaveLength(2)
+    expect(tabCard.textContent).toContain('открой вкладку')
+  })
+
   it('рендерит внешний аватар напрямую, без next/image', () => {
     const avatar = 'https://lh3.googleusercontent.com/a/avatar-test'
     const { container } = render(<InfoPanel {...baseProps} authorAvatar={avatar} />)
@@ -118,6 +202,54 @@ describe('InfoPanel', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Комментарии' }))
 
     expect(onTabChange).toHaveBeenCalledWith('comments')
+  })
+
+  it('объединяет вкладки в tablist и связывает с панелью', () => {
+    render(<InfoPanel {...baseProps} />)
+
+    expect(screen.getByRole('tablist', { name: 'Товары и комментарии' })).toBeInTheDocument()
+
+    const products = screen.getByRole('tab', { name: 'Товары' })
+    const comments = screen.getByRole('tab', { name: 'Комментарии' })
+    const panel = screen.getByRole('tabpanel')
+
+    expect(products).toHaveAttribute('aria-controls', 'info-tab-panel')
+    expect(products).toHaveAttribute('aria-selected', 'true')
+    expect(panel).toHaveAttribute('id', 'info-tab-panel')
+    expect(panel).toHaveAttribute('aria-labelledby', 'tab-products')
+
+    // Фокус табом попадает только в активную вкладку
+    expect(products).toHaveAttribute('tabindex', '0')
+    expect(comments).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('переключает вкладки стрелками', () => {
+    const onTabChange = vi.fn()
+    render(<InfoPanel {...baseProps} onTabChange={onTabChange} />)
+
+    const products = screen.getByRole('tab', { name: 'Товары' })
+    products.focus()
+
+    fireEvent.keyDown(products, { key: 'ArrowRight' })
+    expect(onTabChange).toHaveBeenCalledWith('comments')
+
+    // Обратное направление и края
+    fireEvent.keyDown(products, { key: 'ArrowLeft' })
+    expect(onTabChange).toHaveBeenLastCalledWith('comments')
+
+    fireEvent.keyDown(products, { key: 'Home' })
+    expect(onTabChange).toHaveBeenLastCalledWith('products')
+
+    fireEvent.keyDown(products, { key: 'End' })
+    expect(onTabChange).toHaveBeenLastCalledWith('comments')
+  })
+
+  it('не перехватывает обычные клавиши', () => {
+    const onTabChange = vi.fn()
+    render(<InfoPanel {...baseProps} onTabChange={onTabChange} />)
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Товары' }), { key: 'Enter' })
+    expect(onTabChange).not.toHaveBeenCalled()
   })
 
   it('загружает комментарии при открытии вкладки и сообщает счётчик', async () => {

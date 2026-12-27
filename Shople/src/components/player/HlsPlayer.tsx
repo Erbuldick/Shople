@@ -12,7 +12,7 @@ interface HlsPlayerProps {
   onPause?: () => void
   /** Запускать воспроизведение сразу после загрузки (для модалки) */
   autoPlay?: boolean
-  /** preload для <video>: активному — auto, соседям — metadata */
+  /** preload для <video>: активному — auto, неактивному источник не ставим */
   preload?: 'none' | 'metadata' | 'auto'
   /**
    * Глобальное состояние звука (controlled). Если не передано — плеер
@@ -245,9 +245,8 @@ export default function HlsPlayer({
   /**
    * Активация/деактивация слайда.
    *
-   * Источник видео при этом НЕ перезагружается: сосед уже смонтирован
-   * и держит буфер. Мы только ставим на паузу уходящий слайд и запускаем
-   * пришедший — кадры не пропадают и переход не «склеивается».
+   * Источник к этому моменту уже ставит эффект загрузки: активный слайд
+   * получает файл, неактивный его снимает. Здесь только пауза и play.
    *
    * Первый запуск пропускаем: стартовое воспроизведение запускают
    * loadeddata и IntersectionObserver. Иначе tryPlay с первого рендера
@@ -276,12 +275,32 @@ export default function HlsPlayer({
   }, [isActive, isVisible])
 
   /**
-   * Загрузка источника. Зависит ТОЛЬКО от URL: смена активного слайда
-   * не должна пересоздавать hls.js/перезагружать <video>.
+   * Загрузка источника. Файл качается только на активном слайде:
+   * сосед без `src` не тратит квоту Supabase. Уход со слайда снимает
+   * источник и останавливает докачку.
    */
   useEffect(() => {
     const video = videoRef.current
-    if (!video || !hlsUrl) return
+    if (!video) return
+
+    const clearSource = () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy()
+        hlsRef.current = null
+      }
+      video.pause()
+      video.removeAttribute('src')
+      try {
+        video.load()
+      } catch {
+        // jsdom не реализует load(); в браузере вызов останавливает докачку
+      }
+    }
+
+    if (!hlsUrl || !isActive) {
+      clearSource()
+      return
+    }
 
     let cancelled = false
 
@@ -385,7 +404,7 @@ export default function HlsPlayer({
         hlsRef.current = null
       }
     }
-  }, [hlsUrl])
+  }, [hlsUrl, isActive])
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-black">
