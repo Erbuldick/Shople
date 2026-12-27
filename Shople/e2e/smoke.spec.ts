@@ -65,16 +65,13 @@ test.describe('Smoke: основные страницы', () => {
   })
 
   test('S8: пока данные не пришли, показывается скелетон, а не пустой экран', async ({ page }) => {
-    // Замедляем переход, чтобы состояние загрузки успело отрисоваться
-    await page.route('**/explore*', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1200))
-      await route.continue()
-    })
-
-    await page.goto('/')
-    await page.getByRole('link', { name: 'Поиск' }).click()
-
-    await expect(page.getByTestId('video-grid-skeleton')).toBeVisible()
+    // Prefetch с ленты кладёт каталог в кеш, и клик открывает готовый /explore
+    // без каркаса. Задержка на сервере включает loading.tsx до данных.
+    const skeleton = page.getByTestId('video-grid-skeleton')
+    const skeletonVisible = expect(skeleton).toBeVisible({ timeout: 10_000 })
+    await page.goto('/explore?delay=1', { waitUntil: 'commit' })
+    await skeletonVisible
     await expect(page.getByLabel('Поиск видео или авторов')).toBeVisible({ timeout: 20_000 })
+    await expect(skeleton).toHaveCount(0)
   })
 })
