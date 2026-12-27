@@ -1,10 +1,10 @@
-# 📱 Shople — Shoppable Video Marketplace
+# Shople — Shoppable Video Marketplace
 
 [![CI](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml/badge.svg)](https://github.com/Erbuldick/Shople/actions/workflows/ci.yml)
 
 Video-first marketplace where each short vertical video (9:16) is linked to a marketplace product. Users watch videos → see product cards → click "Buy" → opens product in marketplace app (WB/Ozon/Yandex Market/Kaspi).
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 - Node.js 18+
@@ -30,7 +30,7 @@ npm run dev
 
 Visit http://localhost:3000
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 Shople/
@@ -63,7 +63,7 @@ Shople/
 └── harness/                    # Testing framework
 ```
 
-## 🛠 Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
@@ -78,7 +78,7 @@ Shople/
 | **Deeplinks** | Mobzio (WB/Ozon/Yandex/Kaspi) |
 | **Deployment** | Vercel (frontend) + Render (proxy) |
 
-## 📋 Features
+## Features
 
 ### Public Feed
 - Fullscreen vertical videos (9:16)
@@ -107,7 +107,7 @@ Shople/
 - Privacy-first: no user data stored
 - Real-time stats in Creator Studio
 
-## 🔐 Environment Variables
+## Environment Variables
 
 ### Frontend (.env.local)
 ```env
@@ -125,7 +125,7 @@ SUPABASE_SERVICE_KEY=your-service-role-key
 PORT=10000
 ```
 
-## 🚀 Deployment
+## Deployment
 
 See [DEPLOYMENT.md](./docs/DEPLOYMENT.md) for detailed instructions.
 
@@ -138,7 +138,7 @@ vercel deploy --prod
 # Configure in Render dashboard
 ```
 
-## 📊 Database Schema
+## Database Schema
 
 ```sql
 profiles              -- User profiles
@@ -150,7 +150,7 @@ video_likes           -- User likes
 comments              -- Video comments
 ```
 
-## 🧪 Development Scripts
+## Development Scripts
 
 ```bash
 npm run dev          # Start dev server
@@ -162,7 +162,7 @@ npm test             # Unit tests (Vitest)
 npm run test:watch   # Unit tests in watch mode
 ```
 
-## 📊 Database Schema
+## Database Schema
 
 ```sql
 profiles              -- Публичные профили авторов
@@ -177,7 +177,7 @@ comments              -- Комментарии
 
 Миграции лежат в `supabase/migrations/` (001–004) и применяются вручную в Supabase → SQL Editor.
 
-## 📚 Документация процесса
+## Документация процесса
 
 - `docs/process/AI-DLC-SDD.md` — устав процесса (фазы, гейты, роли).
 - `docs/process/status.md` — текущее состояние и следующий шаг.
@@ -196,17 +196,17 @@ comments              -- Комментарии
 - [ ] Advanced analytics dashboard
 - [ ] A/B testing for product placement
 
-## 📄 License
+## License
 
 MIT
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create feature branch
 3. Make changes
 4. Submit pull request
 
-## 📞 Support
+## Support
 
 For questions or issues, open a GitHub issue.
