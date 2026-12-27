@@ -26,16 +26,15 @@ test.describe('Бюджеты производительности', () => {
     expect(count).toBeLessThanOrEqual(5)
   })
 
-  test('P3: не больше 3 видео с загруженным src', async ({ page }) => {
+  test('P3: src есть только у активного видео', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await page.waitForTimeout(800)
 
-    // На первом экране в окне ±2 находятся три слайда (0, 1, 2).
-    // Соседи используют preload="metadata" — полноценно грузится только активный.
+    // Соседние слайды смонтированы, но без src: файл качает только активный.
     const withSrc = await page.evaluate(
       () => Array.from(document.querySelectorAll('video')).filter((v) => !!v.getAttribute('src')).length
     )
-    expect(withSrc).toBeLessThanOrEqual(3)
+    expect(withSrc).toBeLessThanOrEqual(1)
   })
 
   test('P4: hls.js не загружается на MP4-ленте', async ({ page }) => {

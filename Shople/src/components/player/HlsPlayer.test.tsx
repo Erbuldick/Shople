@@ -42,6 +42,10 @@ beforeEach(() => {
     configurable: true,
     value: vi.fn(),
   })
+  Object.defineProperty(HTMLMediaElement.prototype, 'load', {
+    configurable: true,
+    value: vi.fn(),
+  })
   Object.defineProperty(HTMLMediaElement.prototype, 'muted', {
     configurable: true,
     writable: true,
@@ -70,45 +74,48 @@ describe('HlsPlayer', () => {
     })
   })
 
-  it('не пересоздаёт hls.js при смене активного слайда', async () => {
-    const { rerender } = render(
-      <HlsPlayer hlsUrl="https://cdn.example.com/stream.m3u8" isActive onPlay={() => {}} />
+  it('не ставит src и не создаёт hls.js, пока слайд неактивен', async () => {
+    const { container } = render(
+      <HlsPlayer hlsUrl="https://cdn.example.com/stream.m3u8" isActive={false} onPlay={() => {}} />
     )
 
-    await waitFor(() => expect(hlsConstructor).toHaveBeenCalledTimes(1))
+    const video = container.querySelector('video') as HTMLVideoElement
+    expect(video.getAttribute('src')).toBeNull()
+    expect(hlsConstructor).not.toHaveBeenCalled()
+  })
 
-    // Уходящий слайд
+  it('снимает источник, когда слайд перестаёт быть активным', async () => {
+    const { container, rerender } = render(
+      <HlsPlayer hlsUrl="https://cdn.example.com/video.mp4" isActive onPlay={() => {}} />
+    )
+
+    const video = container.querySelector('video') as HTMLVideoElement
+    await waitFor(() => {
+      expect(video.getAttribute('src')).toBe('https://cdn.example.com/video.mp4')
+    })
+
     await act(async () => {
       rerender(
         <HlsPlayer
-          hlsUrl="https://cdn.example.com/stream.m3u8"
+          hlsUrl="https://cdn.example.com/video.mp4"
           isActive={false}
           onPlay={() => {}}
         />
       )
     })
 
-    // Возвращаемся — источник должен остаться тем же
-    await act(async () => {
-      rerender(
-        <HlsPlayer hlsUrl="https://cdn.example.com/stream.m3u8" isActive onPlay={() => {}} />
-      )
-    })
-
-    expect(hlsConstructor).toHaveBeenCalledTimes(1)
+    expect(video.getAttribute('src')).toBeNull()
   })
 
-  it('не перезагружает MP4-источник при смене активного слайда', async () => {
-    const srcSpy = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set')
-
-    const { rerender } = render(
+  it('возвращает источник, когда слайд снова становится активным', async () => {
+    const { container, rerender } = render(
       <HlsPlayer hlsUrl="https://cdn.example.com/video.mp4" isActive onPlay={() => {}} />
     )
 
-    await waitFor(() =>
-      expect(srcSpy).toHaveBeenCalledWith('https://cdn.example.com/video.mp4')
-    )
-    srcSpy.mockClear()
+    const video = container.querySelector('video') as HTMLVideoElement
+    await waitFor(() => {
+      expect(video.getAttribute('src')).toBe('https://cdn.example.com/video.mp4')
+    })
 
     await act(async () => {
       rerender(
@@ -126,9 +133,9 @@ describe('HlsPlayer', () => {
       )
     })
 
-    // Перезагрузка src сбрасывала currentTime и давала чёрный кадр
-    expect(srcSpy).not.toHaveBeenCalled()
-    srcSpy.mockRestore()
+    await waitFor(() => {
+      expect(video.getAttribute('src')).toBe('https://cdn.example.com/video.mp4')
+    })
   })
 
   it('показывает кнопку Play на паузе и прячет при воспроизведении', async () => {

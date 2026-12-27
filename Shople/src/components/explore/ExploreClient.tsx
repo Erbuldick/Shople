@@ -13,6 +13,7 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string>('all')
   const [preview, setPreview] = useState<ExploreVideo | null>(null)
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
 
   const videos = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -85,12 +86,14 @@ export default function ExploreClient({ data }: { data: ExploreData }) {
                 <div
                   className="relative rounded-3xl overflow-hidden bg-[var(--surface-card)]"
                   style={{ aspectRatio: '9 / 16' }}
+                  onMouseEnter={() => setHoveredId(video.id)}
+                  onMouseLeave={() => setHoveredId((current) => (current === video.id ? null : current))}
                 >
                   <VideoThumb
                     src={video.hlsUrl}
                     poster={video.thumbnailUrl}
                     title={video.title}
-                    hoverPlay
+                    playing={hoveredId === video.id}
                   />
 
                   {/* Верхнее затемнение — для читаемости бейджей */}

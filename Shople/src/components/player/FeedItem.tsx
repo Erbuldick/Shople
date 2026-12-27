@@ -91,7 +91,7 @@ export default function FeedItem(props: FeedItemProps) {
         <HlsPlayer
           hlsUrl={hlsUrl}
           isActive={isActive}
-          preload={isActive ? 'auto' : 'metadata'}
+          preload={isActive ? 'auto' : 'none'}
           onPlay={onVisible}
           onPause={onHidden}
           muted={muted}

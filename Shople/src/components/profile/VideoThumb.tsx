@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface VideoThumbProps {
   /** Прямая ссылка на видео (MP4/HLS-файл) для первого кадра и hover-превью */
@@ -20,11 +20,11 @@ interface VideoThumbProps {
 }
 
 /**
- * Превью видео 9:16:
- * 1) если есть poster — картинка;
- * 2) иначе <video preload="metadata"> — показывает первый кадр;
- * 3) если ссылки нет — градиент с первой буквой названия.
- * При hoverPlay на десктопе видео запускается при наведении и встаёт на паузу при уходе.
+ * Превью видео 9:16.
+ *
+ * Файл ролика не качается, пока карточку не навели или не передали playing:
+ * сетка поиска и кабинет иначе съедали квоту Supabase ещё до просмотра.
+ * Пока видео не нужно — обложка или буква названия.
  */
 export default function VideoThumb({
   src,
@@ -35,39 +35,37 @@ export default function VideoThumb({
   className = '',
 }: VideoThumbProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const [hovered, setHovered] = useState(false)
   const controlled = playing !== undefined
+  const interactive = hoverPlay || controlled
+  const shouldLoad = interactive
+    ? controlled
+      ? Boolean(playing)
+      : hovered
+    : Boolean(src) && !poster
 
-  // Внешнее управление (например, hover на всю карточку)
   useEffect(() => {
-    if (!controlled) return
     const video = videoRef.current
-    if (!video) return
+    if (!video || !shouldLoad) return
 
-    if (playing) {
+    if (!interactive || (controlled ? playing : hovered)) {
       video.play().catch(() => {
         // Автоплей может быть заблокирован — остаёмся на первом кадре
       })
-    } else {
-      video.pause()
-      try {
-        video.currentTime = 0
-      } catch {
-        // некоторые источники не дают перематывать
-      }
+      return
     }
-  }, [controlled, playing])
+
+    video.pause()
+  }, [shouldLoad, interactive, controlled, playing, hovered])
 
   const handleEnter = () => {
     if (!hoverPlay || controlled) return
-    const video = videoRef.current
-    if (!video) return
-    video.play().catch(() => {
-      // Автоплей может быть заблокирован — оставляем первый кадр
-    })
+    setHovered(true)
   }
 
   const handleLeave = () => {
     if (!hoverPlay || controlled) return
+    setHovered(false)
     const video = videoRef.current
     if (!video) return
     video.pause()
@@ -78,18 +76,7 @@ export default function VideoThumb({
     }
   }
 
-  if (poster) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={poster}
-        alt=""
-        className={`w-full h-full object-cover ${className}`}
-      />
-    )
-  }
-
-  if (!src) {
+  if (!src && !poster) {
     return (
       <div
         className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-[var(--accent)]/15 to-purple-500/15 ${className}`}
@@ -97,6 +84,27 @@ export default function VideoThumb({
         <span className="text-4xl font-bold text-white/20">
           {title?.[0]?.toUpperCase() ?? '🎬'}
         </span>
+      </div>
+    )
+  }
+
+  if (!shouldLoad) {
+    return (
+      <div
+        className={`w-full h-full ${className}`}
+        onMouseEnter={handleEnter}
+        onMouseLeave={handleLeave}
+      >
+        {poster ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={poster} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[var(--accent)]/15 to-purple-500/15">
+            <span className="text-4xl font-bold text-white/20">
+              {title?.[0]?.toUpperCase() ?? '🎬'}
+            </span>
+          </div>
+        )}
       </div>
     )
   }
@@ -111,11 +119,12 @@ export default function VideoThumb({
     >
       <video
         ref={videoRef}
-        src={src}
+        src={src ?? undefined}
+        poster={poster ?? undefined}
         muted
         loop
         playsInline
-        preload="metadata"
+        preload={interactive ? 'auto' : 'metadata'}
         className="w-full h-full object-cover"
       />
     </div>
