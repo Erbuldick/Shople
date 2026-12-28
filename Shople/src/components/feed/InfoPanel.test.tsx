@@ -278,6 +278,20 @@ describe('InfoPanel', () => {
     await waitFor(() => expect(screen.getByText('Комментариев пока нет')).toBeInTheDocument())
   })
 
+  it('показывает ошибку и даёт повторить загрузку', async () => {
+    mocks.fetchComments.mockRejectedValueOnce(new Error('timeout'))
+    render(<InfoPanel {...baseProps} activeTab="comments" />)
+
+    await waitFor(() => expect(screen.getByText('Не удалось загрузить комментарии')).toBeInTheDocument())
+
+    mocks.fetchComments.mockResolvedValueOnce([
+      { id: 'c1', text: 'после повтора', user_id: 'u2', profiles: { display_name: 'Боря' } },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    await waitFor(() => expect(screen.getByText('после повтора')).toBeInTheDocument())
+  })
+
   it('показывает «Загрузка…», пока ответ ещё не пришёл', async () => {
     let resolveComments: (value: unknown) => void = () => {}
     mocks.fetchComments.mockImplementationOnce(

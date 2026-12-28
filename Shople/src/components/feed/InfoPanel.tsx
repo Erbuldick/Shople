@@ -68,7 +68,7 @@ export default function InfoPanel({
   const [commentsState, setCommentsState] = useState<{
     videoId: string
     comments: Comment[]
-    status: 'idle' | 'loading' | 'ready'
+    status: 'idle' | 'loading' | 'ready' | 'error'
   }>({ videoId, comments: [], status: 'idle' })
 
   const isCurrentVideo = commentsState.videoId === videoId
@@ -114,18 +114,26 @@ export default function InfoPanel({
     setCommentsState({ videoId, comments: [], status: 'loading' })
 
     const requestVideoId = videoId
-    const result = await fetchComments(videoId)
-    if (currentVideoRef.current !== requestVideoId) {
-      // Ответ устарел — при возврате на это видео загрузим заново
-      setCommentsState({ videoId: requestVideoId, comments: [], status: 'idle' })
-      return
+    try {
+      const result = await fetchComments(videoId)
+      if (currentVideoRef.current !== requestVideoId) {
+        // Ответ устарел — при возврате на это видео загрузим заново
+        setCommentsState({ videoId: requestVideoId, comments: [], status: 'idle' })
+        return
+      }
+
+      setCommentsState({ videoId: requestVideoId, comments: result, status: 'ready' })
+      onCommentCountChange?.(result.length)
+
+      const profile = await getUserProfile()
+      if (profile && currentVideoRef.current === requestVideoId) setOwnUserId(profile.id)
+    } catch {
+      if (currentVideoRef.current !== requestVideoId) {
+        setCommentsState({ videoId: requestVideoId, comments: [], status: 'idle' })
+        return
+      }
+      setCommentsState({ videoId: requestVideoId, comments: [], status: 'error' })
     }
-
-    setCommentsState({ videoId: requestVideoId, comments: result, status: 'ready' })
-    onCommentCountChange?.(result.length)
-
-    const profile = await getUserProfile()
-    if (profile && currentVideoRef.current === requestVideoId) setOwnUserId(profile.id)
   }, [videoId, commentsStatus, onCommentCountChange])
 
   useEffect(() => {
@@ -335,7 +343,20 @@ export default function InfoPanel({
                 data-panel-scroll
                 className="space-y-3 flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-thin"
               >
-                {comments.length === 0 ? (
+                {commentsStatus === 'error' ? (
+                  <div className="space-y-2">
+                    <p className="text-white/40 text-sm">Не удалось загрузить комментарии</p>
+                    <button
+                      type="button"
+                      className="text-sm text-[var(--accent)]"
+                      onClick={() =>
+                        setCommentsState({ videoId, comments: [], status: 'idle' })
+                      }
+                    >
+                      Повторить
+                    </button>
+                  </div>
+                ) : comments.length === 0 ? (
                   <p className="text-white/40 text-sm">
                     {commentsLoaded ? 'Комментариев пока нет' : 'Загрузка…'}
                   </p>
