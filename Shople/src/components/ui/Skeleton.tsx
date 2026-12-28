@@ -34,13 +34,13 @@ export function FeedSkeleton() {
       role="status"
       aria-busy="true"
       data-testid="feed-skeleton"
-      className="flex h-screen w-full bg-black"
+      className="flex h-dvh w-full bg-black"
     >
       <LoadingLabel>Загрузка ленты…</LoadingLabel>
 
-      {/* Центр: «экран телефона» + кнопки справа от него */}
+      {/* Центр: тот же кадр 9:16, что и у живой ленты */}
       <div className="flex flex-1 min-w-0 items-center justify-center lg:gap-4 lg:px-4">
-        <Skeleton className="w-full h-full rounded-none lg:h-[calc(100vh-2rem)] lg:w-auto lg:aspect-[9/16] lg:flex-shrink-0 lg:rounded-[2.5rem]" />
+        <Skeleton className="aspect-[9/16] h-[min(100dvh,calc(100vw*16/9))] w-[min(100vw,calc(100dvh*9/16))] rounded-none lg:h-[calc(100vh-2rem)] lg:w-auto lg:flex-shrink-0 lg:rounded-[2.5rem]" />
 
         {/* ActionRail: звук сверху, соц-действия по центру, жалоба и листание снизу */}
         <div className="hidden lg:flex h-[calc(100vh-2rem)] w-14 flex-shrink-0 flex-col items-center justify-between py-2">

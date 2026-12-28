@@ -162,6 +162,23 @@ describe('SocialActions', () => {
     expect(screen.getByText('10')).toBeInTheDocument()
   })
 
+  it('в режиме plain рисует иконку без кружка', () => {
+    render(<SocialActions videoId="v1" plain onComments={vi.fn()} />)
+
+    const like = screen.getByLabelText('Нравится')
+    expect(like.querySelector('.rounded-full')).toBeNull()
+    expect(like.querySelector('.min-h-11')).not.toBeNull()
+  })
+
+  it('показывает кнопку товаров, если передан onProducts', () => {
+    const onProducts = vi.fn()
+    render(<SocialActions videoId="v1" onProducts={onProducts} productCount={2} />)
+
+    fireEvent.click(screen.getByLabelText('Товары'))
+    expect(onProducts).toHaveBeenCalledWith('v1')
+    expect(screen.getByText('2')).toBeInTheDocument()
+  })
+
   it('при смене видео берёт новые счётчики и состояния', () => {
     const { rerender } = render(<SocialActions videoId="v1" isLiked likeCount={5} />)
 

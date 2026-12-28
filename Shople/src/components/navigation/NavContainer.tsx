@@ -39,7 +39,7 @@ export default function NavContainer({ children, user }: NavContainerProps) {
           id="main-content"
           // Приёмник skip-link: без tabIndex фокус на элемент не переедет
           tabIndex={-1}
-          className={`flex-1 min-w-0 lg:pb-0 lg:pl-3 scroll-mt-4 focus:outline-none ${isFeed ? 'pb-0' : 'pb-16'}`}
+          className={`flex-1 min-w-0 lg:pb-0 lg:pl-3 scroll-mt-4 focus:outline-none ${isFeed ? 'pb-0' : 'pb-24'}`}
         >
           {children}
         </main>

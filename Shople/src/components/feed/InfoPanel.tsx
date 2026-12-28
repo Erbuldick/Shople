@@ -305,7 +305,7 @@ export default function InfoPanel({
         >
           {activeTab === 'products' ? (
             products.length > 0 ? (
-      <div data-panel-scroll className="space-y-2 flex-1 min-h-0 overflow-y-auto scroll-thin">
+      <div data-panel-scroll className="space-y-2 flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-thin">
                 {groupProductsByMarketplace(products).map((group) => (
                   <MarketplaceCloud key={group.marketplace ?? 'unknown'} group={group}>
                     {group.items.map((item) => (
@@ -333,7 +333,7 @@ export default function InfoPanel({
             <div className="flex flex-col flex-1 min-h-0 gap-3">
               <div
                 data-panel-scroll
-                className="space-y-3 flex-1 min-h-0 overflow-y-auto scroll-thin"
+                className="space-y-3 flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-thin"
               >
                 {comments.length === 0 ? (
                   <p className="text-white/40 text-sm">

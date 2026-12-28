@@ -15,6 +15,11 @@ interface SocialActionsProps {
   onReport?: (videoId: string) => void
   /** Открыть комментарии (на мобильных — bottom-sheet) */
   onComments?: (videoId: string) => void
+  /** Открыть товары. Без обработчика кнопки нет. */
+  onProducts?: (videoId: string) => void
+  productCount?: number
+  /** Без кружка: только иконка. Для мобильной ленты. */
+  plain?: boolean
   /** Глобальное состояние звука (кнопка в мобильной панели) */
   muted?: boolean
   onToggleMute?: () => void
@@ -51,6 +56,9 @@ export default function SocialActions({
   onShare,
   onReport,
   onComments,
+  onProducts,
+  productCount = 0,
+  plain = false,
   muted = false,
   onToggleMute,
   onPrev,
@@ -124,7 +132,9 @@ export default function SocialActions({
   const isHorizontal = orientation === 'horizontal'
   const containerCls = isHorizontal
     ? 'flex flex-row items-center gap-3'
-    : 'flex flex-col items-center gap-6'
+    : plain
+      ? 'flex flex-col items-center gap-3'
+      : 'flex flex-col items-center gap-6'
 
   return (
     <div className={containerCls}>
@@ -132,7 +142,7 @@ export default function SocialActions({
       {onToggleMute && (
         <button
           onClick={onToggleMute}
-          className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors"
+          className={iconButtonClass(plain, false)}
           aria-label={muted ? 'Включить звук' : 'Выключить звук'}
           title={muted ? 'Включить звук' : 'Выключить звук'}
         >
@@ -156,9 +166,22 @@ export default function SocialActions({
         count={likeCountState}
         onClick={handleLike}
         ariaLabel="Нравится"
+        plain={plain}
       >
         <LikeIcon filled={liked} />
       </ActionButton>
+
+      {onProducts && (
+        <ActionButton
+          active={false}
+          count={productCount}
+          onClick={() => onProducts(videoId)}
+          ariaLabel="Товары"
+          plain={plain}
+        >
+          <ProductsIcon />
+        </ActionButton>
+      )}
 
       {/* Comment — раньше клик ничего не делал */}
       <ActionButton
@@ -167,6 +190,7 @@ export default function SocialActions({
         onClick={() => onComments?.(videoId)}
         disabled={!onComments}
         ariaLabel="Комментарии"
+        plain={plain}
       >
         <CommentIcon />
       </ActionButton>
@@ -178,12 +202,13 @@ export default function SocialActions({
         count={saveCount}
         onClick={handleSave}
         ariaLabel="Сохранить"
+        plain={plain}
       >
         <SaveIcon filled={saved} />
       </ActionButton>
 
       {/* Share */}
-      <ActionButton active={false} count={0} onClick={handleShare} ariaLabel="Поделиться">
+      <ActionButton active={false} count={0} onClick={handleShare} ariaLabel="Поделиться" plain={plain}>
         <ShareIcon />
       </ActionButton>
 
@@ -191,7 +216,7 @@ export default function SocialActions({
       {onReport && (
         <button
           onClick={() => onReport(videoId)}
-          className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-[var(--accent)] transition-colors"
+          className={iconButtonClass(plain, false)}
           aria-label="Пожаловаться"
           title="Пожаловаться на видео"
         >
@@ -205,7 +230,7 @@ export default function SocialActions({
           <button
             onClick={onPrev}
             disabled={!canPrev || !onPrev}
-            className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-white/10"
+            className={`${iconButtonClass(plain, false)} disabled:opacity-25 disabled:cursor-not-allowed`}
             aria-label="Предыдущее видео"
             title="Предыдущее видео"
           >
@@ -214,7 +239,7 @@ export default function SocialActions({
           <button
             onClick={onNext}
             disabled={!canNext || !onNext}
-            className="w-14 h-14 flex items-center justify-center rounded-full bg-white/10 text-white/60 hover:bg-white/20 hover:text-white transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-white/10"
+            className={`${iconButtonClass(plain, false)} disabled:opacity-25 disabled:cursor-not-allowed`}
             aria-label="Следующее видео"
             title="Следующее видео"
           >
@@ -234,6 +259,7 @@ function ActionButton({
   onClick,
   ariaLabel,
   disabled = false,
+  plain = false,
 }: {
   active: boolean
   /** Переключатель: `undefined` — обычная кнопка, иначе `aria-pressed`. */
@@ -243,6 +269,7 @@ function ActionButton({
   onClick: () => void
   ariaLabel: string
   disabled?: boolean
+  plain?: boolean
 }) {
   return (
     <button
@@ -252,18 +279,7 @@ function ActionButton({
       aria-label={ariaLabel}
       aria-pressed={pressed}
     >
-      <div
-        className={`
-        w-14 h-14 flex items-center justify-center rounded-full transition-all duration-200
-        ${
-          active
-            ? 'bg-[var(--accent)] text-white'
-            : 'bg-white/10 text-white/60 group-hover:bg-white/20 group-hover:text-white'
-        }
-        ${disabled ? 'opacity-60' : ''}
-      `}
-        aria-hidden="true"
-      >
+      <div className={`${iconButtonClass(plain, active)} ${disabled ? 'opacity-60' : ''}`} aria-hidden="true">
         {children}
       </div>
       <span
@@ -276,6 +292,31 @@ function ActionButton({
         {count > 0 ? count.toLocaleString('ru-RU') : '—'}
       </span>
     </button>
+  )
+}
+
+function iconButtonClass(plain: boolean, active: boolean) {
+  if (plain) {
+    return `min-w-11 min-h-11 flex items-center justify-center transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] ${
+      active ? 'text-[var(--accent)]' : 'text-white'
+    }`
+  }
+  return `w-14 h-14 flex items-center justify-center rounded-full transition-all duration-200 ${
+    active
+      ? 'bg-[var(--accent)] text-white'
+      : 'bg-white/10 text-white/60 hover:bg-white/20 hover:text-white'
+  }`
+}
+
+function ProductsIcon() {
+  return (
+    <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007z"
+      />
+    </svg>
   )
 }
 

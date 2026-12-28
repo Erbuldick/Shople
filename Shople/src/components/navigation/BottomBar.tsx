@@ -2,11 +2,20 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { PUBLIC_ITEMS, UPLOAD_ITEM, FOLLOWING_ITEM, getActiveHref, type NavItem } from './nav-items'
 import { UserIcon, LoginIcon } from './icons'
 
 interface BottomBarProps {
   user?: { name: string; id: string; username?: string | null; avatarUrl?: string | null }
+}
+
+interface TabItem {
+  href: string
+  label: string
+  icon: NavItem['icon']
+  avatarUrl?: string | null
+  active: boolean
 }
 
 export default function BottomBar({ user }: BottomBarProps) {
@@ -24,81 +33,108 @@ export default function BottomBar({ user }: BottomBarProps) {
     : PUBLIC_ITEMS
 
   const activeHref = getActiveHref(pathname, [...mobileItems])
+  const profileActive = isLoggedIn ? pathname === profileHref : pathname === '/login'
 
-  // Профиль активен только на публичной странице автора
-  const profileActive = isLoggedIn && pathname === profileHref
+  const tabs: TabItem[] = [
+    ...mobileItems.map((item) => ({
+      href: item.href,
+      label: item.href === UPLOAD_ITEM.href ? 'Загрузить' : item.label,
+      icon: item.icon,
+      active: activeHref === item.href,
+    })),
+    {
+      href: profileHref,
+      label: profileLabel,
+      icon: ProfileIcon,
+      avatarUrl: user?.avatarUrl,
+      active: profileActive,
+    },
+  ]
+
+  const islandRef = useRef<HTMLDivElement>(null)
+  const tabRefs = useRef<Array<HTMLAnchorElement | null>>([])
+  const [pill, setPill] = useState({ left: 0, width: 0, visible: false })
+  const activeIndex = tabs.findIndex((tab) => tab.active)
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const island = islandRef.current
+      const tab = tabRefs.current[activeIndex]
+      if (!island || !tab || activeIndex < 0) {
+        setPill((current) => ({ ...current, visible: false }))
+        return
+      }
+
+      setPill({
+        left: tab.offsetLeft,
+        width: tab.offsetWidth,
+        visible: true,
+      })
+    }
+
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [activeIndex, pathname, isLoggedIn])
 
   return (
     <nav
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[var(--background)]/95 backdrop-blur-xl border-t border-white/5"
+      className="lg:hidden pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))]"
       aria-label="Мобильная навигация"
     >
-      <div className="flex items-center justify-around px-2 py-2">
-        {mobileItems.map((item) => {
-          const active = activeHref === item.href
-          const isUpload = item.href === UPLOAD_ITEM.href
-          const Icon = item.icon
+      <div
+        ref={islandRef}
+        className="pointer-events-auto relative flex items-stretch rounded-full border border-white/15 bg-black/45 px-1.5 py-1.5 shadow-[0_10px_40px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+      >
+        <span
+          aria-hidden
+          data-testid="nav-pill"
+          className="absolute left-0 top-1.5 bottom-1.5 rounded-full bg-white/16 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)] transition-[transform,width,opacity] duration-300 ease-out"
+          style={{
+            width: pill.width,
+            transform: `translateX(${pill.left}px)`,
+            opacity: pill.visible ? 1 : 0,
+          }}
+        />
+
+        {tabs.map((tab, index) => {
+          const Icon = tab.icon
 
           return (
             <Link
-              key={item.href}
-              href={item.href}
-              aria-label={item.label}
-              className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-colors ${
-                isUpload ? 'bg-[var(--accent)]/10' : ''
-              }`}
+              key={tab.href}
+              href={tab.href}
+              aria-label={tab.label}
+              aria-current={tab.active ? 'page' : undefined}
+              ref={(node) => {
+                tabRefs.current[index] = node
+              }}
+              className="relative z-10 flex min-w-[4.15rem] flex-col items-center justify-center gap-0.5 rounded-full px-2.5 py-1.5"
             >
-              <span
-                className={
-                  isUpload
-                    ? 'text-[var(--accent)]'
-                    : active
-                      ? 'text-[var(--accent)]'
-                      : 'text-white/40'
-                }
-              >
-                <Icon width={20} height={20} />
+              <span className={tab.active ? 'text-white' : 'text-white/45'}>
+                {tab.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={tab.avatarUrl}
+                    alt=""
+                    width={20}
+                    height={20}
+                    className={`h-5 w-5 rounded-full object-cover bg-white/5 ${
+                      tab.active ? 'ring-2 ring-white/80' : ''
+                    }`}
+                  />
+                ) : (
+                  <Icon width={20} height={20} />
+                )}
               </span>
               <span
-                className={`text-[10px] font-medium ${
-                  active || isUpload ? 'text-[var(--accent)]' : 'text-white/40'
-                }`}
+                className={`text-[10px] font-medium ${tab.active ? 'text-white' : 'text-white/45'}`}
               >
-                {isUpload ? 'Загрузить' : item.label}
+                {tab.label}
               </span>
             </Link>
           )
         })}
-
-        <Link
-          href={profileHref}
-          aria-label={profileLabel}
-          className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl"
-        >
-          <span className={profileActive ? 'text-[var(--accent)]' : 'text-white/40'}>
-            {user?.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={user.avatarUrl}
-                alt=""
-                width={22}
-                height={22}
-                className={`w-[22px] h-[22px] rounded-full object-cover bg-white/5 ${
-                  profileActive ? 'ring-2 ring-[var(--accent)]' : ''
-                }`}
-              />
-            ) : (
-              <ProfileIcon width={20} height={20} />
-            )}
-          </span>
-          <span
-            className={`text-[10px] font-medium ${
-              profileActive ? 'text-[var(--accent)]' : 'text-white/40'
-            }`}
-          >
-            {profileLabel}
-          </span>
-        </Link>
       </div>
     </nav>
   )
