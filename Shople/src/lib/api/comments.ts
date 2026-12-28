@@ -1,46 +1,29 @@
 'use client'
 
 import { createBrowserClient } from '@/lib/supabase/client'
+import { mapCommentRow } from '@/lib/comment-map'
 import type { Comment } from '@/types'
 
+const FETCH_TIMEOUT_MS = 10_000
+
 export async function fetchComments(videoId: string): Promise<Comment[]> {
-  const supabase = createBrowserClient()
-  if (!supabase) return []
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
 
-  const { data, error } = await supabase
-    .from('comments')
-    .select(`
-      id,
-      video_id,
-      user_id,
-      text,
-      created_at,
-      profiles (display_name, avatar_url)
-    `)
-    .eq('video_id', videoId)
-    .order('created_at', { ascending: true })
-    .limit(100)
-
-  if (error) {
-    console.error('Fetch comments error:', error)
-    return []
+  try {
+    // Свой API, а не браузерный Supabase: на телефоне клиент мог
+    // зависнуть на сессии, и панель так и оставалась на «Загрузка…».
+    const res = await fetch(`/api/videos/${encodeURIComponent(videoId)}/comments`, {
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      throw new Error(`comments ${res.status}`)
+    }
+    const data = (await res.json()) as Comment[]
+    return Array.isArray(data) ? data : []
+  } finally {
+    clearTimeout(timer)
   }
-
-  return (data || []).map((c: any) => ({
-    id: c.id,
-    video_id: c.video_id,
-    user_id: c.user_id,
-    text: c.text,
-    created_at: c.created_at,
-    profiles: c.profiles ? {
-      id: c.user_id,
-      display_name: c.profiles.display_name,
-      avatar_url: c.profiles.avatar_url,
-      bio: null,
-      created_at: '',
-      updated_at: '',
-    } : undefined,
-  }))
 }
 
 export async function postComment(videoId: string, text: string): Promise<Comment | null> {
@@ -76,23 +59,7 @@ export async function postComment(videoId: string, text: string): Promise<Commen
     return null
   }
 
-  const profile = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles
-
-  return {
-    id: data.id,
-    video_id: data.video_id,
-    user_id: data.user_id,
-    text: data.text,
-    created_at: data.created_at,
-    profiles: profile ? {
-      id: data.user_id,
-      display_name: profile.display_name,
-      avatar_url: profile.avatar_url,
-      bio: null,
-      created_at: '',
-      updated_at: '',
-    } : undefined,
-  }
+  return mapCommentRow(data)
 }
 
 export async function deleteComment(commentId: string): Promise<boolean> {

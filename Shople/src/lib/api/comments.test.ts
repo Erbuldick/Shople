@@ -36,32 +36,38 @@ const expectedProfile = {
 }
 
 describe('fetchComments', () => {
-  let consoleError: ReturnType<typeof vi.spyOn>
+  const fetchMock = vi.fn()
 
   beforeEach(() => {
-    mocks.createBrowserClient.mockReset()
-    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
   })
 
   afterEach(() => {
-    consoleError.mockRestore()
+    vi.unstubAllGlobals()
   })
 
-  it('возвращает пустой массив, если клиент не создан', async () => {
-    mocks.createBrowserClient.mockReturnValue(null)
-
-    await expect(fetchComments('v1')).resolves.toEqual([])
-  })
-
-  it('маппит профиль автора комментария', async () => {
-    const builder = createQueryMock({ data: [commentRow], error: null })
-    mocks.createBrowserClient.mockReturnValue({ from: vi.fn(() => builder) })
+  it('читает комментарии через свой API', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          id: 'c1',
+          video_id: 'v1',
+          user_id: 'u1',
+          text: 'Привет',
+          created_at: '2026-01-01T10:00:00Z',
+          profiles: expectedProfile,
+        },
+      ],
+    })
 
     const result = await fetchComments('v1')
 
-    expect(builder.eq).toHaveBeenCalledWith('video_id', 'v1')
-    expect(builder.order).toHaveBeenCalledWith('created_at', { ascending: true })
-    expect(builder.limit).toHaveBeenCalledWith(100)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/videos/v1/comments',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    )
     expect(result).toEqual([
       {
         id: 'c1',
@@ -74,24 +80,10 @@ describe('fetchComments', () => {
     ])
   })
 
-  it('оставляет profiles пустым, если связи нет', async () => {
-    const builder = createQueryMock({
-      data: [{ ...commentRow, profiles: null }],
-      error: null,
-    })
-    mocks.createBrowserClient.mockReturnValue({ from: vi.fn(() => builder) })
+  it('бросает ошибку, если API ответил не 200', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
 
-    const [comment] = await fetchComments('v1')
-
-    expect(comment.profiles).toBeUndefined()
-  })
-
-  it('возвращает пустой массив при ошибке запроса', async () => {
-    const builder = createQueryMock({ data: null, error: { message: 'boom' } })
-    mocks.createBrowserClient.mockReturnValue({ from: vi.fn(() => builder) })
-
-    await expect(fetchComments('v1')).resolves.toEqual([])
-    expect(consoleError).toHaveBeenCalled()
+    await expect(fetchComments('v1')).rejects.toThrow('comments 500')
   })
 })
 
