@@ -25,9 +25,14 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // 2 воркера: dev-сервер один, а видео-тесты жрут сеть; 5 воркеров давали флейки
-  workers: process.env.CI ? 2 : 2,
-  reporter: 'list',
+  // В CI один воркер: один dev-сервер, меньше гонок при холодном старте и логине
+  workers: process.env.CI ? 1 : 2,
+  reporter: process.env.CI
+    ? [
+        ['list'],
+        ['html', { open: 'never', outputFolder: 'playwright-report' }],
+      ]
+    : 'list',
   timeout: 60_000,
   use: {
     baseURL: process.env.E2E_BASE_URL || E2E_URL,
@@ -54,6 +59,8 @@ export default defineConfig({
         env: {
           NEXT_TELEMETRY_DISABLED: '1',
           NEXT_DIST_DIR: '.next-e2e',
+          // Наследованный NODE_ENV=production ломает `next dev` (middleware / edge).
+          NODE_ENV: 'development',
         },
       },
 })

@@ -37,10 +37,10 @@ describe('скелетоны страниц', () => {
     expect(root.className).toContain('bg-black')
     expect(root.className).not.toContain('justify-center')
 
-    // Экран телефона: на мобильном во весь экран, на десктопе рамка 9/16
+    // Кадр 9:16 на любой ширине, на десктопе ещё и скруглённая рамка
     const frame = root.querySelector('.animate-pulse') as HTMLElement
+    expect(frame.className).toContain('aspect-[9/16]')
     expect(frame.className).toContain('lg:h-[calc(100vh-2rem)]')
-    expect(frame.className).toContain('lg:aspect-[9/16]')
 
     // Панель автора прижата к правому краю и имеет те же ширины
     const panel = root.lastElementChild as HTMLElement

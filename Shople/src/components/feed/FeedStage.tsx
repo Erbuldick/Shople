@@ -95,10 +95,13 @@ export default function FeedStage({ items: initialItems, initialNextOffset = nul
   })
 
   return (
-    <div className="flex h-screen w-full bg-black">
-      {/* Центр: «экран телефона» + кнопки справа от него */}
+    <div className="flex h-dvh w-full bg-black">
+      {/* Центр: кадр 9:16 целиком помещается в окно, поля остаются чёрными */}
       <div className="flex flex-1 min-w-0 items-center justify-center lg:gap-4 lg:px-4">
-        <div className="relative w-full h-full lg:h-[calc(100vh-2rem)] lg:w-auto lg:aspect-[9/16] lg:flex-shrink-0 lg:overflow-hidden lg:rounded-[2.5rem] lg:shadow-2xl">
+        <div
+          data-testid="feed-frame"
+          className="relative aspect-[9/16] h-[min(100dvh,calc(100vw*16/9))] w-[min(100vw,calc(100dvh*9/16))] overflow-hidden bg-black lg:h-[calc(100vh-2rem)] lg:w-auto lg:flex-shrink-0 lg:rounded-[2.5rem] lg:shadow-2xl"
+        >
           <VideoScroller
             items={items}
             activeIndex={activeIndex}

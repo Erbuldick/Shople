@@ -411,7 +411,7 @@ export default function HlsPlayer({
       {/* Video */}
       <video
         ref={videoRef}
-        className="w-full h-full object-cover lg:object-contain"
+        className="w-full h-full object-contain"
         muted={isMuted}
         playsInline
         loop

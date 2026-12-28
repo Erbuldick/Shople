@@ -14,7 +14,10 @@ export default async function ExplorePage({
 }) {
   // Только для e2e: искусственная задержка, чтобы увидеть loading.tsx.
   const { delay } = await searchParams
-  if (process.env.NODE_ENV !== 'production' && delay === '1') {
+  // ?delay=1 — только для e2e (CI всегда, локально — вне production).
+  const e2eDelay =
+    delay === '1' && (process.env.CI === 'true' || process.env.NODE_ENV !== 'production')
+  if (e2eDelay) {
     await new Promise((resolve) => setTimeout(resolve, 1500))
   }
 

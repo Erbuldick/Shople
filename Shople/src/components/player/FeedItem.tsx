@@ -45,10 +45,6 @@ export default function FeedItem(props: FeedItemProps) {
     onReport,
     onCommentsRequest,
     controlsRef,
-    onPrev,
-    onNext,
-    canPrev = false,
-    canNext = false,
     authorId,
     authorName,
     authorUsername,
@@ -67,6 +63,32 @@ export default function FeedItem(props: FeedItemProps) {
   const [mobilePanel, setMobilePanel] = useState<InfoTab | null>(null)
   const [commentCount, setCommentCount] = useState(initialComments)
 
+  // Пока открыт лист, лента не должна листаться: жест уходит во внутренний список.
+  useEffect(() => {
+    if (!mobilePanel || !isActive) return
+    const scroller = document.querySelector<HTMLElement>('[data-testid="feed-scroller"]')
+    if (!scroller) return
+
+    const lockedTop = scroller.scrollTop
+    const previousOverflow = scroller.style.overflowY
+    const previousSnap = scroller.style.scrollSnapType
+    scroller.setAttribute('data-feed-locked', 'true')
+    scroller.style.overflowY = 'hidden'
+    scroller.style.scrollSnapType = 'none'
+
+    const keepPosition = () => {
+      if (scroller.scrollTop !== lockedTop) scroller.scrollTop = lockedTop
+    }
+    scroller.addEventListener('scroll', keepPosition)
+
+    return () => {
+      scroller.removeEventListener('scroll', keepPosition)
+      scroller.removeAttribute('data-feed-locked')
+      scroller.style.overflowY = previousOverflow
+      scroller.style.scrollSnapType = previousSnap
+    }
+  }, [mobilePanel, isActive])
+
   const { liked, saved, likeCount: likes, saveCount: saves, toggleLike, toggleSave } =
     useVideoReactions({ id: videoId, likeCount, saveCount, isLiked, isSaved })
 
@@ -82,6 +104,10 @@ export default function FeedItem(props: FeedItemProps) {
   const openComments = () => {
     onCommentsRequest?.()
     setMobilePanel((prev) => (prev === 'comments' ? null : 'comments'))
+  }
+
+  const openProducts = () => {
+    setMobilePanel((prev) => (prev === 'products' ? null : 'products'))
   }
 
   return (
@@ -112,8 +138,8 @@ export default function FeedItem(props: FeedItemProps) {
         </p>
       </div>
 
-      {/* Кнопки поверх видео — только на мобильных */}
-      <div className="lg:hidden absolute right-1.5 bottom-24 z-20 scale-[0.8] origin-bottom-right">
+      {/* Кнопки поверх видео — только на мобильных, без кружков */}
+      <div className={`lg:hidden absolute right-2 top-1/2 z-20 -translate-y-1/2 ${mobilePanel ? 'invisible' : ''}`}>
         <SocialActions
           videoId={videoId}
           likeCount={likes}
@@ -121,44 +147,25 @@ export default function FeedItem(props: FeedItemProps) {
           saveCount={saves}
           isLiked={liked}
           isSaved={saved}
-          muted={muted}
-          onToggleMute={() => onMutedChange?.(!muted)}
+          productCount={products.length}
+          plain
           onLike={() => void toggleLike()}
           onSave={() => void toggleSave()}
           onShare={(id) => void share(id, description ?? undefined)}
           onComments={openComments}
+          onProducts={products.length > 0 ? openProducts : undefined}
           onReport={onReport}
-          onPrev={onPrev}
-          onNext={onNext}
-          canPrev={canPrev}
-          canNext={canNext}
         />
-      </div>
-
-      {/* Мобильные кнопки «Товары / Комментарии» — открывают лист снизу */}
-      <div className="lg:hidden absolute inset-x-0 bottom-20 z-20 flex justify-center gap-2 px-4">
-        {products.length > 0 && (
-          <button
-            onClick={() => setMobilePanel(mobilePanel === 'products' ? null : 'products')}
-            aria-expanded={mobilePanel === 'products'}
-            className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
-          >
-            🛍️ Товары {products.length > 1 ? `(${products.length})` : ''}
-          </button>
-        )}
-        <button
-          onClick={openComments}
-          aria-expanded={mobilePanel === 'comments'}
-          className="px-4 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/10 text-white text-xs font-medium"
-        >
-          💬 Комментарии {commentCount > 0 ? `(${commentCount})` : ''}
-        </button>
       </div>
 
       {/* Bottom-sheet: автор, товары, комментарии */}
       {mobilePanel && (
-        <div className="lg:hidden absolute inset-x-0 bottom-0 z-30 max-h-[72vh] rounded-t-3xl bg-black/90 backdrop-blur-2xl border-t border-white/10 p-3">
-          <div className="flex justify-end mb-2">
+        <div
+          className="lg:hidden absolute inset-x-0 bottom-0 z-30 flex h-[72vh] flex-col rounded-t-3xl bg-black/90 backdrop-blur-2xl border-t border-white/10 p-3"
+          onTouchMove={(event) => event.stopPropagation()}
+          onWheel={(event) => event.stopPropagation()}
+        >
+          <div className="flex justify-end mb-2 shrink-0">
             <button
               onClick={() => setMobilePanel(null)}
               className="w-8 h-8 rounded-full bg-white/10 text-white/70 flex items-center justify-center"
@@ -168,18 +175,20 @@ export default function FeedItem(props: FeedItemProps) {
             </button>
           </div>
 
-          <InfoPanel
-            videoId={videoId}
-            authorId={authorId}
-            authorName={authorName}
-            authorUsername={authorUsername}
-            authorAvatar={authorAvatar}
-            products={products}
-            commentCount={commentCount}
-            activeTab={mobilePanel}
-            onTabChange={setMobilePanel}
-            onCommentCountChange={setCommentCount}
-          />
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <InfoPanel
+              videoId={videoId}
+              authorId={authorId}
+              authorName={authorName}
+              authorUsername={authorUsername}
+              authorAvatar={authorAvatar}
+              products={products}
+              commentCount={commentCount}
+              activeTab={mobilePanel}
+              onTabChange={setMobilePanel}
+              onCommentCountChange={setCommentCount}
+            />
+          </div>
         </div>
       )}
     </div>
